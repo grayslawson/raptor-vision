@@ -54,7 +54,11 @@ each backup.
 | `GET /api/version` | version gate |
 | `GET /api/config` | live config, read-back |
 | `GET /api/config/raw` | backup and stale check (admin). Frigate sends the YAML as a JSON string; both forms are read |
-| `GET /api/config/schema.json` | `FrigateClient.schema()` (for callers; the writer validates by read-back) |
+| `GET /api/config/schema.json` | `FrigateClient.schema()`; `Writer(validate_schema=True)` checks every written fragment against it (extra `[validate]`) |
+| `GET /api/events`, `/api/<cam>/latest.jpg`, `/api/<cam>/recordings/<ts>/snapshot.jpg` | `FrigateClient.events/latest/recording_snapshot` |
+| `GET /api/profiles`, `/api/profile/active` | `FrigateClient.profiles/active_profile` |
+| `PUT /api/camera/*/set/profile` body `{"value": name or "none"}` | `Writer.activate_profile` |
+| `PUT /api/camera/<cam>/set/zone/<zone>` body `{"value": "ON"/"OFF"}` | `Writer.select_zones` |
 | `PUT /api/config/set` | JSON body `{config_data, requires_restart: 0, update_topic}`. Frigate flattens it to dotted paths, edits the YAML, validates, restores the old file itself if invalid, then publishes the update. A `null` value deletes a key |
 | `POST /api/config/save?save_option=saveonly` or `restart` | rollback fallback; text/plain body is the whole YAML |
 
@@ -62,12 +66,57 @@ Paths written: `cameras.<cam>.zones.<id>`, `cameras.<cam>.motion.mask.<id>`, `ca
 (update topics `.../zones`, `.../motion`, `.../objects`). Zone and mask fields: `coordinates` (relative
 `"x,y,x,y,..."`), `enabled`, `friendly_name`, and `objects` for zones.
 
+## Removal, settings, profiles and per-preset zone sets (0.4)
+
+`plan()` takes a mixed list of `Change`, `Removal`, `SettingChange` and `ProfileChange`. All the rules above apply to all of them.
+
+- **`Removal(kind, camera, name)`** deletes a zone or mask. Only ids starting with the writer's prefix (so: ones the writer created)
+  can go, never locked ones, and `allow_foreign` does not apply. Removing a mask needs `approved_by` (it uncovers an area).
+  Rollback restores coordinates, objects, enabled and friendly name. A name that is already gone is a no-op.
+- **`SettingChange(camera, path, values)`** merges keys into one setting node. Allowed paths only: `objects.filters.<label>`,
+  `review.alerts`, `review.detections`, `detect.stationary`, `audio`, `audio.filters.<label>`. A key the YAML on disk sets by hand is
+  refused ("user-set, never modified"); keys that only exist as Frigate defaults can be set. Rollback deletes the keys again,
+  so Frigate's default returns and the file is as it was. Needs PyYAML (`raptor-vision[yaml]`) to read the raw YAML. List order
+  does not count as a change for `labels`, `required_zones`, `listen`.
+- **`Writer(validate_schema=True)`** checks every fragment against Frigate's own schema and refuses the plan with Frigate's
+  message. Needs `raptor-vision[validate]`.
+
+### What Frigate 0.18 Profiles can carry (read from the 0.18.0 source and docs)
+
+A profile is a named set of per-camera overrides. Facts that decide the design:
+
+- Overridable per camera: `enabled`, `audio`, `birdseye`, `detect`, `face_recognition`, `lpr`, `motion`, `notifications`,
+  `objects`, `record`, `review`, `snapshots`, `zones`. The writer supports profile **zones** (`ProfileChange`).
+- **Only one profile is active, for all cameras at once.** Switching clears Frigate's runtime toggles. The active name is kept in
+  `/config/.profiles` and survives a restart.
+- A profile zone must already exist in the camera's base zones (Frigate rejects profile-only zones at startup), and it replaces
+  that zone entirely (unset fields fall back to defaults), so a `ProfileChange` carries full `Change`s.
+- Profiles are therefore good for home/away/night/vacation, and **cannot carry per-PTZ-preset zone sets**: the single global
+  slot is already taken by the home/away choice, and zones that exist only for one preset cannot live in a profile.
+
+`Writer.activate_profile(name | None)` switches the global profile (it must exist) and returns the earlier one. Profiles with
+`ProfileChange` define the profile and its zone overrides in one plan; an existing profile is only touched with
+`allow_foreign=True` or a name that starts with the prefix. Rollback of a new profile removes its definition and the camera entries.
+
+### Per-preset zone sets
+
+Write every preset's zones into the base config once (`Change`, ids like `rv_<preset>_<label>`, enabled), then on preset arrival call
+
+```python
+writer.select_zones("front", on=zones_of_this_preset, off=zones_of_other_presets)
+```
+
+which uses Frigate's runtime zone switch. Nothing is saved to the YAML. Frigate forgets the switch on restart and on a
+profile change, so call it again after both (Osprey does on its next preset arrival). Only zones we made, not locked, and
+enabled in the config can be switched (Frigate cannot turn a zone on that is disabled in the config). On Frigate 0.17 there is
+no runtime switch: plan `Change(enabled=...)` edits instead.
+
 ## Limits
 
-- No removal of existing items yet (rollback removes what a plan created).
+- Removal only deletes items the writer made (prefix). Foreign and locked items are never removed.
 - Rollback restores the fields a plan set to their earlier values. A field the plan added to an existing item (for example a
   friendly name) is not cleared; the backup file has the exact original.
 - Frigate setups that keep config in git will see drift after an apply. Commit the result or use the backup to compare.
 - Tests: a stub server in the normal suite, plus an opt-in integration test (`tests/test_frigate_live.py`, set
   `RV_FRIGATE_URL`) that was run against a disposable Frigate 0.18.3 container: zone add, modify, rollback, masks, privacy
-  approval, locked item and untracked-object refusal. 0.17 was exercised by hand once (zones).
+  approval, locked item and untracked-object refusal. 0.17 was exercised by hand once (zones). The 0.4 additions (removal, zone switching, profiles, settings, schema validation) were run against a disposable 0.18.3 container.
