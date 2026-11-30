@@ -223,7 +223,8 @@ class ProfileSettingChange:
     """Merge ``values`` into a setting node of one camera INSIDE a Frigate Profile (``cameras.<cam>.profiles.<profile>.<path>``).
 
     ``path`` is one of the ``SettingChange`` paths, ``("notifications",)``, or ``("objects",)`` with the single key ``track``
-    (a list). The profile must exist in Frigate or be defined by a ``ProfileChange`` in the same plan. Keys the YAML already sets by hand are refused. Needs PyYAML.
+    (a list). The profile must exist in Frigate or be defined by a ``ProfileChange`` in the same plan.
+    Keys the YAML already sets by hand are refused. Needs PyYAML.
     Rollback deletes the keys (or the whole camera entry of a profile the same plan created).
     """
 
