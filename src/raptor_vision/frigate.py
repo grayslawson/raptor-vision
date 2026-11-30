@@ -33,11 +33,15 @@ _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
 
 Kind = Literal["zone", "motion_mask", "object_mask"]
-ExpectKind = Literal["zone", "motion_mask", "object_mask", "setting", "profile", "profile_zone"]
+ExpectKind = Literal["zone", "motion_mask", "object_mask", "setting", "profile", "profile_zone", "profile_setting"]
 _SECTION = {"zone": "zones", "motion_mask": "motion", "object_mask": "objects"}
 PROFILES_FROM = (0, 18)  # Frigate Profiles and runtime zone toggles (verified in the 0.18.0 source)
-_SETTING_FIXED = {("review", "alerts"), ("review", "detections"), ("detect", "stationary"), ("audio",)}
+_SETTING_FIXED = {("review", "alerts"), ("review", "detections"), ("detect", "stationary"), ("audio",), ("detect",), ("ffmpeg",),
+                  ("record",)}
+# nodes where only these keys may be written
+_SETTING_KEYS: dict[tuple[str, ...], set[str]] = {("detect",): {"width", "height", "fps"}, ("ffmpeg",): {"hwaccel_args"}}
 _SETTING_LABELLED = {("objects", "filters"), ("audio", "filters")}
+_PROFILE_SETTING_EXTRA = {("notifications",), ("objects", "track")}
 _UNORDERED = {"labels", "required_zones", "listen", "objects"}  # lists whose order means nothing
 
 
@@ -202,11 +206,29 @@ class Removal:
 @dataclass(frozen=True)
 class SettingChange:
     """Merge ``values`` into one camera setting node. ``path`` must be one of ``("objects","filters",label)``,
-    ``("review","alerts")``, ``("review","detections")``, ``("detect","stationary")``, ``("audio",)`` or
-    ``("audio","filters",label)``. Keys the YAML on disk already sets by hand are refused ("user-set, never modified").
+    ``("review","alerts")``, ``("review","detections")``, ``("detect","stationary")``, ``("audio",)``,
+    ``("audio","filters",label)``, ``("record",)`` (any keys), ``("detect",)`` (only width, height, fps) or ``("ffmpeg",)``
+    (only hwaccel_args). Detect size, fps and ffmpeg arguments are saved and applied in memory, but the camera's ffmpeg
+    process only picks them up when Frigate restarts it; the writer never restarts Frigate.
+    Keys the YAML on disk already sets by hand are refused ("user-set, never modified").
     Needs PyYAML (``raptor-vision[yaml]``) to read the raw config."""
 
     camera: str
+    path: tuple[str, ...]
+    values: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ProfileSettingChange:
+    """Merge ``values`` into a setting node of one camera INSIDE a Frigate Profile (``cameras.<cam>.profiles.<profile>.<path>``).
+
+    ``path`` is one of the ``SettingChange`` paths or ``("notifications",)`` or ``("objects", "track")``. The profile must exist in
+    Frigate or be defined by a ``ProfileChange`` in the same plan. Keys the YAML already sets by hand are refused. Needs PyYAML.
+    Rollback deletes the keys (or the whole camera entry of a profile the same plan created).
+    """
+
+    camera: str
+    profile: str
     path: tuple[str, ...]
     values: dict[str, Any]
 
@@ -322,6 +344,14 @@ def _walk(node: Any, path: Sequence[str]) -> Any:
     return node
 
 
+def _profile_setting_ok(path: tuple[str, ...]) -> bool:
+    return path in _PROFILE_SETTING_EXTRA or (path != ("ffmpeg",) and _setting_ok(path))  # profiles cannot override ffmpeg
+
+
+def _keys_ok(path: tuple[str, ...], values: dict[str, Any]) -> bool:
+    return set(values) <= _SETTING_KEYS.get(path, set(values))
+
+
 def _setting_ok(path: tuple[str, ...]) -> bool:
     return path in _SETTING_FIXED or (len(path) == 3 and path[:2] in _SETTING_LABELLED and bool(_NAME.match(path[2])))
 
@@ -382,6 +412,8 @@ class _Ctx:
         self.undo_expect: list[Expect] = []
         self.lines: list[str] = []
         self.seen: set[tuple[str, ...]] = set()
+        self.new_defs: set[str] = set()  # profiles this plan defines for the first time
+        self.undo_roots: set[tuple[str, str]] = set()  # (camera, profile) entries removed whole on undo (Frigate refuses a dangling one)
 
     def put(self, store: dict[str | None, dict[str, Any]], topic: str | None, path: Sequence[str], value: Any) -> None:
         _merge(store.setdefault(topic, {}), _nest(path, value))
@@ -495,7 +527,8 @@ class _Ctx:
     def setting(self, sc: SettingChange) -> None:
         dotted = ".".join(sc.path)
         tag = f"{sc.camera}/{dotted}"
-        if not _CAM.match(sc.camera) or not _setting_ok(sc.path) or not sc.values or not all(isinstance(k, str) for k in sc.values):
+        if (not _CAM.match(sc.camera) or not _setting_ok(sc.path) or not sc.values or not all(isinstance(k, str) for k in sc.values)
+                or not _keys_ok(sc.path, sc.values)):
             self.fail(tag, "not an allowed setting path or no values")
             return
         key = ("setting", sc.camera, dotted)
@@ -510,21 +543,10 @@ class _Ctx:
         if not isinstance(cam, dict):
             self.fail(sc.camera, "no such camera")
             return
-        if self.raw is None:
-            self.fail(tag, "raw config unreadable (admin token needed): cannot tell which keys were set by hand")
+        hand = self._hand_node(tag, ("cameras", sc.camera, *sc.path))
+        if hand is None:
             return
-        try:
-            import yaml
-        except ImportError:
-            self.fail(tag, 'reading the raw config needs PyYAML: pip install "raptor-vision[yaml]"')
-            return
-        try:
-            parsed = yaml.safe_load(self.raw)
-        except yaml.YAMLError:
-            self.fail(tag, "raw config is not valid YAML")
-            return
-        hand = _walk(parsed, ("cameras", sc.camera, *sc.path))
-        hand_set = [k for k in sc.values if isinstance(hand, dict) and k in hand]
+        hand_set = [k for k in sc.values if k in hand]
         if hand_set:
             self.fail(tag, f"{', '.join(sorted(hand_set))} user-set, never modified")
             return
@@ -543,6 +565,74 @@ class _Ctx:
         self.put(self.undo, topic, base, dict.fromkeys(sc.values))
         self.expect.append(Expect("setting", sc.camera, dotted, dict(sc.values)))
         self.undo_expect.append(Expect("setting", sc.camera, dotted, {k: old[k] for k in sc.values if k in old}))
+
+    # -- settings inside a profile --------------------------------------------------------------------------
+    def profile_setting(self, ps: ProfileSettingChange) -> None:
+        dotted = ".".join(ps.path)
+        tag = f"{ps.camera}/{ps.profile}/{dotted}"
+        if self.minor < PROFILES_FROM:
+            self.fail(tag, f"profiles need Frigate {PROFILES_FROM[0]}.{PROFILES_FROM[1]}+")
+            return
+        if (not _CAM.match(ps.camera) or not _NAME.match(ps.profile) or not _profile_setting_ok(ps.path) or not ps.values
+                or not all(isinstance(k, str) for k in ps.values) or not _keys_ok(ps.path, ps.values)):
+            self.fail(tag, "not an allowed profile setting path or no values")
+            return
+        key = ("profile_setting", ps.camera, f"{ps.profile}/{dotted}")
+        if key in self.seen:
+            self.fail(tag, "listed twice")
+            return
+        self.seen.add(key)
+        if ps.camera in self.w.locked or f"{ps.camera}/{ps.profile}" in self.w.locked or tag in self.w.locked:
+            self.fail(tag, "locked by the caller")
+            return
+        cam = (self.cfg.get("cameras") or {}).get(ps.camera)
+        known: dict[str, Any] = self.cfg.get("profiles") or {}
+        if not isinstance(cam, dict):
+            self.fail(ps.camera, "no such camera")
+            return
+        if ps.profile not in known and ps.profile not in self.new_defs:
+            self.fail(tag, "no such profile (define it with a ProfileChange)")
+            return
+        hand = self._hand_node(tag, ("cameras", ps.camera, "profiles", ps.profile, *ps.path))
+        if hand is None:
+            return
+        hand_set = [k for k in ps.values if k in hand]
+        if hand_set:
+            self.fail(tag, f"{', '.join(sorted(hand_set))} user-set, never modified")
+            return
+        old = _walk(cam, ("profiles", ps.profile, *ps.path))
+        old = old if isinstance(old, dict) else {}
+        diffs = [f"{k}: {old.get(k)!r} -> {v!r}" for k, v in ps.values.items() if _norm(k, old.get(k)) != _norm(k, v)]
+        if not diffs:
+            return
+        self.check_schema(tag, ("cameras", ps.camera, "profiles", ps.profile, *ps.path), ps.values)
+        base = ("cameras", ps.camera, "profiles", ps.profile, *ps.path)
+        self.lines.append(f"~ profile-setting {tag}: " + "; ".join(diffs))
+        self.put(self.groups, None, base, dict(ps.values))
+        if ps.profile in self.new_defs:
+            self.undo_roots.add((ps.camera, ps.profile))
+        else:
+            self.put(self.undo, None, base, dict.fromkeys(ps.values))
+            if prior := {k: old[k] for k in ps.values if k in old}:
+                self.undo_expect.append(Expect("profile_setting", ps.camera, f"{ps.profile}/{dotted}", prior))
+        self.expect.append(Expect("profile_setting", ps.camera, f"{ps.profile}/{dotted}", dict(ps.values)))
+
+    def _hand_node(self, tag: str, path: tuple[str, ...]) -> dict[str, Any] | None:
+        """The node at ``path`` in the raw YAML as a dict ({} when absent), or None after recording why it cannot be read."""
+        if self.raw is None:
+            self.fail(tag, "raw config unreadable (admin token needed): cannot tell which keys were set by hand")
+            return None
+        try:
+            import yaml
+        except ImportError:
+            self.fail(tag, 'reading the raw config needs PyYAML: pip install "raptor-vision[yaml]"')
+            return None
+        try:
+            node = _walk(yaml.safe_load(self.raw), path)
+        except yaml.YAMLError:
+            self.fail(tag, "raw config is not valid YAML")
+            return None
+        return node if isinstance(node, dict) else {}
 
     # -- profiles -----------------------------------------------------------------------------------------------
     def profile(self, pc: ProfileChange) -> None:
@@ -563,13 +653,14 @@ class _Ctx:
             self.fail(tag, "exists and was not created by us (needs allow_foreign=True)")
             return
         new = {"friendly_name": pc.friendly_name}
+        if old is None:
+            self.new_defs.add(pc.name)
         if old is None or old.get("friendly_name") != pc.friendly_name:
             self.lines.append(f"{'+' if old is None else '~'} profile {pc.name}: friendly_name={pc.friendly_name!r}")
             self.put(self.groups, None, ("profiles", pc.name), new)
             self.put(self.undo, None, ("profiles", pc.name), None if old is None else {"friendly_name": old.get("friendly_name")})
             self.expect.append(Expect("profile", "", pc.name, new))
             self.undo_expect.append(Expect("profile", "", pc.name, None if old is None else {"friendly_name": old.get("friendly_name")}))
-        undo_cams: set[str] = set()  # cameras whose whole entry for a NEW profile goes on undo (Frigate refuses a leftover reference)
         for ch in pc.zones:
             ztag = f"{ch.camera}/{ch.name} in {tag}"
             cam = (self.cfg.get("cameras") or {}).get(ch.camera)
@@ -606,13 +697,11 @@ class _Ctx:
             self.lines.append(f"{'+' if prior is None else '~'} profile-zone {ztag}: " + ", ".join(f"{k}={v}" for k, v in fields.items()))
             self.put(self.groups, None, path, fields)
             if old is None and prior is None:
-                undo_cams.add(ch.camera)
+                self.undo_roots.add((ch.camera, pc.name))
             else:
                 self.put(self.undo, None, path, prior)
             self.expect.append(Expect("profile_zone", ch.camera, f"{pc.name}/{ch.name}", fields))
             self.undo_expect.append(Expect("profile_zone", ch.camera, f"{pc.name}/{ch.name}", prior))
-        for cam_name in sorted(undo_cams):
-            self.put(self.undo, None, ("cameras", cam_name, "profiles", pc.name), None)
 
 
 class Writer:
@@ -636,7 +725,7 @@ class Writer:
             self._lock = _LOCKS.setdefault(client.base, threading.Lock())
 
     # -- planning -----------------------------------------------------------------------------------------------
-    def plan(self, changes: Sequence[Change | Removal | SettingChange | ProfileChange]) -> Plan:
+    def plan(self, changes: Sequence[Change | Removal | SettingChange | ProfileChange | ProfileSettingChange]) -> Plan:
         if not changes:
             raise ValueError("no changes")
         version = self.client.version()
@@ -650,7 +739,7 @@ class Writer:
         cfg = self.client.config()
         schema = self.client.schema() if self.validate_schema else None
         ctx = _Ctx(self, cfg, minor, raw, schema)
-        for ch in changes:
+        for ch in sorted(changes, key=lambda c: isinstance(c, ProfileSettingChange)):  # profile settings last: they need the profiles
             if isinstance(ch, Change):
                 ctx.change(ch)
             elif isinstance(ch, Removal):
@@ -659,8 +748,12 @@ class Writer:
                 ctx.setting(ch)
             elif isinstance(ch, ProfileChange):
                 ctx.profile(ch)
+            elif isinstance(ch, ProfileSettingChange):
+                ctx.profile_setting(ch)
             else:
                 raise TypeError(f"not a change: {type(ch).__name__}")
+        for cam_name, prof in sorted(ctx.undo_roots):
+            ctx.put(ctx.undo, None, ("cameras", cam_name, "profiles", prof), None)
         if ctx.problems:
             raise WriteRefused("; ".join(ctx.problems))
         if not ctx.groups:
@@ -845,6 +938,9 @@ class Writer:
                 item = _walk((cfg.get("cameras") or {}).get(e.camera), e.name.split("."))
             elif e.kind == "profile":
                 item = (cfg.get("profiles") or {}).get(e.name) if isinstance(cfg.get("profiles"), dict) else None
+            elif e.kind == "profile_setting":
+                prof, dotted = e.name.split("/", 1)
+                item = _walk((cfg.get("cameras") or {}).get(e.camera), ("profiles", prof, *dotted.split(".")))
             elif e.kind == "profile_zone":
                 prof, zone = e.name.split("/", 1)
                 item = _walk((cfg.get("cameras") or {}).get(e.camera), ("profiles", prof, "zones", zone))

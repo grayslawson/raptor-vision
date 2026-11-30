@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from raptor_vision.frigate import Change, FrigateClient, ProfileChange, Removal, SettingChange, Writer, WriteRefused
+from raptor_vision.frigate import Change, FrigateClient, ProfileChange, ProfileSettingChange, Removal, SettingChange, Writer, WriteRefused
 
 URL = os.environ.get("RV_FRIGATE_URL")
 CAM = os.environ.get("RV_FRIGATE_CAMERA", "cam")
@@ -102,3 +102,22 @@ def test_settings_against_real_frigate(tmp_path: Path) -> None:
     assert c.config()["cameras"][CAM]["objects"]["filters"]["car"]["min_score"] == new
     assert w.rollback(res.handle)
     assert c.config()["cameras"][CAM]["objects"]["filters"]["car"]["min_score"] == old
+
+
+def test_profile_settings_and_record_against_real_frigate(tmp_path: Path) -> None:
+    pytest.importorskip("yaml")
+    assert URL
+    c = FrigateClient(URL)
+    if not c.version().startswith("0.18"):
+        pytest.skip("profiles need Frigate 0.18+")
+    w = Writer(c, allow_write=True, validate_schema=True)
+    res = w.apply(w.plan([ProfileChange("rv_trip", "Trip"),
+                          ProfileSettingChange(CAM, "rv_trip", ("review", "alerts"), {"labels": ["person"]}),
+                          ProfileSettingChange(CAM, "rv_trip", ("notifications",), {"enabled": True})]), backup_dir=tmp_path)
+    prof = c.config()["cameras"][CAM]["profiles"]["rv_trip"]
+    assert prof["review"]["alerts"]["labels"] == ["person"] and prof["notifications"]["enabled"] is True
+    assert w.rollback(res.handle)
+    assert "rv_trip" not in {p["name"] for p in c.profiles()["profiles"]}
+    r = w.apply(w.plan([SettingChange(CAM, ("record",), {"continuous": {"days": 2}})]), backup_dir=tmp_path)
+    assert c.config()["cameras"][CAM]["record"]["continuous"]["days"] == 2
+    assert w.rollback(r.handle)

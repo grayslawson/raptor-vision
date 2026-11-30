@@ -78,6 +78,11 @@ Paths written: `cameras.<cam>.zones.<id>`, `cameras.<cam>.motion.mask.<id>`, `ca
   refused ("user-set, never modified"); keys that only exist as Frigate defaults can be set. Rollback deletes the keys again,
   so Frigate's default returns. Frigate may keep an empty parent node (for example `review: alerts: {}`) in the YAML afterwards; it is harmless and means the same as the default. Needs PyYAML (`raptor-vision[yaml]`) to read the raw YAML. List order
   does not count as a change for `labels`, `required_zones`, `listen`.
+- Also allowed: `record` (any keys), `detect` (only `width`, `height`, `fps`) and `ffmpeg` (only `hwaccel_args`). Frigate saves these
+  and applies them in memory, but the ffmpeg process only picks up size, fps and hwaccel after a restart; the writer never restarts Frigate.
+- **`ProfileSettingChange(camera, profile, path, values)`** merges the same kind of setting inside a profile (`cameras.<cam>.profiles.<profile>.<path>`),
+  plus `notifications` and `objects.track` (no `ffmpeg`). The profile must exist or be defined by a `ProfileChange` in the same plan.
+  Rollback deletes the keys, or the camera's whole entry of a profile the plan created.
 - **`Writer(validate_schema=True)`** checks every fragment against Frigate's own schema and refuses the plan with Frigate's
   message. Needs `raptor-vision[validate]`.
 
