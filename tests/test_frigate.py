@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from raptor_vision import frigate
 from raptor_vision.frigate import Change, FrigateClient, FrigateError, Writer, WriteRefused
 
 SQUARE = ((0.1, 0.1), (0.5, 0.1), (0.5, 0.5), (0.1, 0.5))
@@ -29,6 +30,8 @@ class Stub:
         }
         self.requests: list[tuple[str, str, Any]] = []
         self.fail_set = False
+        self.raw_forbidden = False  # non-admin token: /api/config/raw answers 403
+        self.delay_set = 0.0  # seconds before an accepted set shows up in /api/config (Frigate applies it asynchronously)
         self.drop_after_set = False  # accept set but do not change anything (read-back mismatch)
 
     def raw(self) -> str:
@@ -52,6 +55,11 @@ def _flat(d: dict[str, Any], pre: list[str]) -> Iterator[tuple[list[str], Any]]:
             yield [*pre, k], v
 
 
+@pytest.fixture(autouse=True)
+def no_settle(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(frigate, "SETTLE", 0.0)
+
+
 @pytest.fixture
 def stub() -> Iterator[tuple[Stub, FrigateClient]]:
     st = Stub()
@@ -72,6 +80,8 @@ def stub() -> Iterator[tuple[Stub, FrigateClient]]:
                 self._send(200, st.version, "text/plain")
             elif self.path == "/api/config":
                 self._send(200, json.dumps(st.cfg))
+            elif self.path == "/api/config/raw" and st.raw_forbidden:
+                self._send(403, "{}")
             elif self.path == "/api/config/raw":
                 self._send(200, json.dumps(st.raw()), "text/plain")  # Frigate JSON-encodes the string
             else:
@@ -85,9 +95,15 @@ def stub() -> Iterator[tuple[Stub, FrigateClient]]:
             st.requests.append(("PUT", self.path, body))
             if st.fail_set:
                 return self._send(400, json.dumps({"success": False, "message": "invalid"}))
-            if not st.drop_after_set:
+            def apply() -> None:
                 for path, v in _flat(body["config_data"], []):
                     _set_path(st.cfg, path, v)
+
+            if not st.drop_after_set:
+                if st.delay_set:
+                    threading.Timer(st.delay_set, apply).start()
+                else:
+                    apply()
             self._send(200, json.dumps({"success": True}))
 
         def do_POST(self) -> None:
@@ -254,3 +270,103 @@ def test_network_errors_and_token() -> None:
         FrigateClient("ftp://x")
     with pytest.raises(FrigateError, match="token file"):
         FrigateClient("http://127.0.0.1:9", token_file="/nonexistent/t").version()
+
+
+def test_all_or_nothing_and_duplicates(stub: Any, tmp_path: Path) -> None:
+    st, c = stub
+    w = Writer(c, allow_write=True)
+    with pytest.raises(WriteRefused, match="marked locked"):
+        w.apply(w.plan([zone(), zone("porch_locked", allow_foreign=True)]), backup_dir=tmp_path)
+    with pytest.raises(WriteRefused, match="listed twice"):
+        w.plan([zone(), zone()])
+    with pytest.raises(WriteRefused, match="bad camera/name"):
+        w.plan([zone("bad name; drop")])
+    assert writes(st) == [] and list(tmp_path.iterdir()) == []
+
+
+def test_locked_suffix_protects_masks_too(stub: Any) -> None:
+    st, c = stub
+    st.cfg["cameras"]["front"]["motion"]["mask"]["timestamp_locked"] = {"coordinates": "0,0,1,0,1,1"}
+    with pytest.raises(WriteRefused, match="marked locked"):
+        Writer(c).plan([Change("motion_mask", "front", "timestamp_locked", SQUARE, allow_foreign=True)])
+    with pytest.raises(WriteRefused, match="locked by the caller"):
+        Writer(c, locked=("front/rv_a",)).plan([Change("zone", "front", "rv_a", SQUARE)])
+
+
+def test_unparseable_version_refused(stub: Any) -> None:
+    st, c = stub
+    st.version = "dev"
+    with pytest.raises(WriteRefused, match="not a supported version"):
+        Writer(c).plan([zone()])
+
+
+def test_non_admin_can_plan_but_not_apply(stub: Any, tmp_path: Path) -> None:
+    st, c = stub
+    st.raw_forbidden = True
+    w = Writer(c, allow_write=True)
+    plan = w.plan([zone()])
+    with pytest.raises(WriteRefused, match="admin token"):
+        w.apply(plan, backup_dir=tmp_path)
+    assert writes(st) == []
+
+
+def test_handle_file_written_and_rollback_is_readonly_gated(stub: Any, tmp_path: Path) -> None:
+    from raptor_vision.frigate import RollbackHandle
+
+    st, c = stub
+    w = Writer(c, allow_write=True)
+    res = w.apply(w.plan([zone()]), backup_dir=tmp_path)
+    saved = RollbackHandle.from_json(Path(res.backup_path).with_suffix(".handle.json").read_text())
+    assert saved == res.handle
+    with pytest.raises(WriteRefused, match="read-only"):
+        Writer(c).rollback(saved)
+    assert "rv_drive" in st.cfg["cameras"]["front"]["zones"]
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_rollback_falls_back_to_restoring_the_backup_file(stub: Any, tmp_path: Path, restart: bool) -> None:
+    st, c = stub
+    before = copy.deepcopy(st.cfg)
+    w = Writer(c, allow_write=True)
+    res = w.apply(w.plan([zone()]), backup_dir=tmp_path)
+    st.fail_set = True  # the inverse API calls now fail
+    assert w.rollback(res.handle, restart=restart)
+    post = [r for r in writes(st) if r[0] == "POST"]
+    assert post[-1][1] == f"/api/config/save?save_option={'restart' if restart else 'saveonly'}"
+    assert json.loads(post[-1][2]) == before and st.cfg == before
+
+
+def test_rollback_reports_failure_when_nothing_works(stub: Any, tmp_path: Path) -> None:
+    st, c = stub
+    w = Writer(c, allow_write=True)
+    res = w.apply(w.plan([zone()]), backup_dir=tmp_path)
+    st.fail_set = True
+    Path(res.backup_path).unlink()
+    assert w.rollback(res.handle) is False
+    assert "rv_drive" in st.cfg["cameras"]["front"]["zones"]  # untouched, and the caller is told
+
+
+def test_failed_apply_never_leaves_the_change_when_rollback_works(stub: Any, tmp_path: Path) -> None:
+    st, c = stub
+    st.drop_after_set = True
+    w = Writer(c, allow_write=True)
+    with pytest.raises(FrigateError, match="rollback verified"):
+        w.apply(w.plan([zone()]), backup_dir=tmp_path)
+    assert "rv_drive" not in st.cfg["cameras"]["front"]["zones"]
+
+
+def test_zone_objects_must_be_tracked_by_the_camera(stub: Any) -> None:
+    st, c = stub
+    st.cfg["cameras"]["front"]["objects"]["track"] = ["person"]
+    with pytest.raises(WriteRefused, match=r"not in the camera's objects\.track"):
+        Writer(c).plan([zone()])  # zone() asks for "car"
+    Writer(c).plan([Change("zone", "front", "rv_p", SQUARE, objects=("person",))])
+
+
+def test_readback_waits_for_frigate_to_apply_asynchronously(stub: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    st, c = stub
+    monkeypatch.setattr(frigate, "SETTLE", 5.0)
+    st.delay_set = 1.0
+    w = Writer(c, allow_write=True)
+    res = w.apply(w.plan([zone()]), backup_dir=tmp_path)
+    assert res.ok and "rv_drive" in st.cfg["cameras"]["front"]["zones"]

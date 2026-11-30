@@ -1,6 +1,21 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## Unreleased
+
+## 0.3.0 (release candidate)
+
+- Package root exports the common names lazily (`Frame`, `Region`, `Labeller`, `ProviderConfig`, `TaskConfig`, `Writer`, ...)
+  and `__version__`. Additive; submodule imports are unchanged.
+- Packaging: classifiers, URLs, `py.typed` verified in the wheel, install smoke test (`scripts/smoke.py`), release workflow
+  that builds and checks the wheel and sdist (it publishes nothing).
+- Frigate writer: more tests (all-or-nothing plans, non-admin token, backup-file rollback fallback, failed rollback reporting,
+  locked masks), and an opt-in integration test against a real Frigate container (`RV_FRIGATE_URL`).
+- Frigate writer fixes found by the real-container test: read-back now waits for Frigate's asynchronous apply (it falsely
+  failed and rolled back on a real Frigate); zones with objects the camera does not track are refused at plan time;
+  Frigate 0.17 zones without `enabled` no longer fail read-back.
+- Docs: `docs/contract.md` answers the open scene-layer contract questions. Community files: CONTRIBUTING, SECURITY.
+
+## 0.2.0
 
 The labeller after the 2026-11 bake-offs (docs/bakeoff-2026-11.md).
 
@@ -16,7 +31,7 @@ The labeller after the 2026-11 bake-offs (docs/bakeoff-2026-11.md).
 
 - `frigate`: the shared, safe Frigate config writer (`FrigateClient`, `Writer`, `Change`). Read-only by default. See docs/frigate-writer.md.
 
-## 0.1.0 (unreleased)
+## 0.1.0
 
 First release: the scene layer, merged from Osprey Assist and Kestrel. No consumer has switched to it yet.
 
