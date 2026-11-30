@@ -251,13 +251,16 @@ def test_profile_settings(stub: Any, tmp_path: Path) -> None:
         w.plan([ProfileSettingChange("front", "away", ("review", "alerts"), vals)])
     with pytest.raises(WriteRefused, match="not an allowed profile setting path"):
         w.plan([ProfileSettingChange("front", "home", ("ffmpeg",), {"hwaccel_args": "x"})])
+    with pytest.raises(WriteRefused, match="not an allowed profile setting path"):
+        w.plan([ProfileSettingChange("front", "home", ("objects",), {"mask": {}})])
     plan = w.plan([ProfileSettingChange("front", "home", ("review", "alerts"), vals),
                    ProfileSettingChange("front", "home", ("notifications",), {"enabled": True}),
-                   ProfileSettingChange("front", "home", ("objects", "track"), {"x": 1})])  # nonsense key is the schema's job
+                   ProfileSettingChange("front", "home", ("objects",), {"track": ["person", "car"]})])
     assert plan.diff.count("profile-setting") == 3 and "update_topic" not in plan.calls[0].body
     res = w.apply(plan, backup_dir=tmp_path)
     assert cfg_of(st)["profiles"]["home"]["review"]["alerts"]["labels"] == ["person"]
     assert cfg_of(st)["profiles"]["home"]["notifications"]["enabled"] is True
+    assert cfg_of(st)["profiles"]["home"]["objects"]["track"] == ["person", "car"]
     assert w.rollback(res.handle)
     assert "labels" not in cfg_of(st)["profiles"]["home"].get("review", {}).get("alerts", {})
 

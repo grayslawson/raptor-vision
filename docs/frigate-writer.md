@@ -81,7 +81,7 @@ Paths written: `cameras.<cam>.zones.<id>`, `cameras.<cam>.motion.mask.<id>`, `ca
 - Also allowed: `record` (any keys), `detect` (only `width`, `height`, `fps`) and `ffmpeg` (only `hwaccel_args`). Frigate saves these
   and applies them in memory, but the ffmpeg process only picks up size, fps and hwaccel after a restart; the writer never restarts Frigate.
 - **`ProfileSettingChange(camera, profile, path, values)`** merges the same kind of setting inside a profile (`cameras.<cam>.profiles.<profile>.<path>`),
-  plus `notifications` and `objects.track` (no `ffmpeg`). The profile must exist or be defined by a `ProfileChange` in the same plan.
+  plus `notifications` and `objects` with the single key `track` (a list; no `ffmpeg`). The profile must exist or be defined by a `ProfileChange` in the same plan.
   Rollback deletes the keys, or the camera's whole entry of a profile the plan created.
 - **`Writer(validate_schema=True)`** checks every fragment against Frigate's own schema and refuses the plan with Frigate's
   message. Needs `raptor-vision[validate]`.

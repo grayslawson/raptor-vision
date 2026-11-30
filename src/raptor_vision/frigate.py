@@ -41,7 +41,7 @@ _SETTING_FIXED = {("review", "alerts"), ("review", "detections"), ("detect", "st
 # nodes where only these keys may be written
 _SETTING_KEYS: dict[tuple[str, ...], set[str]] = {("detect",): {"width", "height", "fps"}, ("ffmpeg",): {"hwaccel_args"}}
 _SETTING_LABELLED = {("objects", "filters"), ("audio", "filters")}
-_PROFILE_SETTING_EXTRA = {("notifications",), ("objects", "track")}
+_PROFILE_SETTING_EXTRA = {("notifications",), ("objects",)}  # ("objects",) only with the key "track" (see _keys_ok)
 _UNORDERED = {"labels", "required_zones", "listen", "objects"}  # lists whose order means nothing
 
 
@@ -222,8 +222,8 @@ class SettingChange:
 class ProfileSettingChange:
     """Merge ``values`` into a setting node of one camera INSIDE a Frigate Profile (``cameras.<cam>.profiles.<profile>.<path>``).
 
-    ``path`` is one of the ``SettingChange`` paths or ``("notifications",)`` or ``("objects", "track")``. The profile must exist in
-    Frigate or be defined by a ``ProfileChange`` in the same plan. Keys the YAML already sets by hand are refused. Needs PyYAML.
+    ``path`` is one of the ``SettingChange`` paths, ``("notifications",)``, or ``("objects",)`` with the single key ``track``
+    (a list). The profile must exist in Frigate or be defined by a ``ProfileChange`` in the same plan. Keys the YAML already sets by hand are refused. Needs PyYAML.
     Rollback deletes the keys (or the whole camera entry of a profile the same plan created).
     """
 
@@ -355,8 +355,9 @@ def _profile_setting_ok(path: tuple[str, ...]) -> bool:
     return path in _PROFILE_SETTING_EXTRA or (path != ("ffmpeg",) and _setting_ok(path))  # profiles cannot override ffmpeg
 
 
-def _keys_ok(path: tuple[str, ...], values: dict[str, Any]) -> bool:
-    return set(values) <= _SETTING_KEYS.get(path, set(values))
+def _keys_ok(path: tuple[str, ...], values: dict[str, Any], profile: bool = False) -> bool:
+    allowed: dict[tuple[str, ...], set[str]] = {**_SETTING_KEYS, **({("objects",): {"track"}} if profile else {})}
+    return set(values) <= allowed.get(path, set(values))
 
 
 def _setting_ok(path: tuple[str, ...]) -> bool:
@@ -582,7 +583,7 @@ class _Ctx:
             self.fail(tag, f"profiles need Frigate {PROFILES_FROM[0]}.{PROFILES_FROM[1]}+")
             return
         if (not _CAM.match(ps.camera) or not _NAME.match(ps.profile) or not _profile_setting_ok(ps.path) or not ps.values
-                or not all(isinstance(k, str) for k in ps.values) or not _keys_ok(ps.path, ps.values)):
+                or not all(isinstance(k, str) for k in ps.values) or not _keys_ok(ps.path, ps.values, profile=True)):
             self.fail(tag, "not an allowed profile setting path or no values")
             return
         key = ("profile_setting", ps.camera, f"{ps.profile}/{dotted}")

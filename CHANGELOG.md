@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `ProfileSettingChange`: the track override is `path=("objects",), values={"track": [...]}` (the old `("objects","track")` path could not hold a list).
+
 - Frigate writer: read-back of `SettingChange`/`ProfileSettingChange` compares nested dicts as a subset, so Frigate's default-filled
   nested nodes (for example `record.alerts`) no longer fail the check and roll back.
 
