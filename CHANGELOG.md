@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `mapstore`: public `MapStore.get(camera, kind, map_id)`, `list(camera, kind=None)` (newest first, records only) and `delete(camera, kind, map_id)`.
+
 - `ProfileSettingChange`: the track override is `path=("objects",), values={"track": [...]}` (the old `("objects","track")` path could not hold a list).
 
 - Frigate writer: read-back of `SettingChange`/`ProfileSettingChange` compares nested dicts as a subset, so Frigate's default-filled
