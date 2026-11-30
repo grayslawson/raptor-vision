@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from raptor_vision.frigate import Change, FrigateError, ProfileChange, Removal, SettingChange, Writer, WriteRefused
+from raptor_vision.frigate import Change, FrigateError, ProfileChange, ProfileSettingChange, Removal, SettingChange, Writer, WriteRefused
 
 from .test_frigate import SQUARE, no_settle, stub, writes, zone  # noqa: F401  (fixtures)
 
@@ -192,7 +192,7 @@ def test_setting_refusals(stub: Any) -> None:
     st, c = stub
     seed_settings(st)
     w = Writer(c)
-    for path in (("record",), ("objects", "filters"), ("zones", "a"), ("objects", "filters", "bad label")):
+    for path in (("motion",), ("objects", "filters"), ("zones", "a"), ("objects", "filters", "bad label")):
         with pytest.raises(WriteRefused, match="not an allowed setting path"):
             w.plan([SettingChange("front", path, {"x": 1})])
     with pytest.raises(WriteRefused, match="no values"):
@@ -214,3 +214,56 @@ def test_plan_validates_against_frigate_schema(stub: Any) -> None:
     with pytest.raises(WriteRefused, match=r"schema says: .*not of type"):
         Writer(c, validate_schema=True).plan([zone()])
     Writer(c).plan([zone()])  # off by default
+
+
+# ------------------------------------------------------------------ record / detect / ffmpeg settings, profile settings
+def test_record_detect_ffmpeg_settings(stub: Any, tmp_path: Path) -> None:
+    pytest.importorskip("yaml")
+    st, c = stub
+    st.raw_text = json.dumps({"cameras": {"front": {"record": {"enabled": True}}}})  # record.enabled was hand-written
+    st.cfg["cameras"]["front"].update({"record": {"enabled": True, "continuous": {"days": 0}}, "detect": {"width": 640, "fps": 5},
+                                       "ffmpeg": {"hwaccel_args": "auto", "input_args": "x"}})
+    w = Writer(c, allow_write=True)
+    with pytest.raises(WriteRefused, match="enabled user-set"):
+        w.plan([SettingChange("front", ("record",), {"enabled": False})])
+    for path, values in ((("detect",), {"enabled": False}), (("ffmpeg",), {"input_args": "y"}), (("detect",), {"width": 1, "x": 1})):
+        with pytest.raises(WriteRefused, match="not an allowed setting path"):
+            w.plan([SettingChange("front", path, values)])
+    plan = w.plan([SettingChange("front", ("record",), {"continuous": {"days": 3}}),
+                   SettingChange("front", ("detect",), {"width": 1280, "fps": 10}),
+                   SettingChange("front", ("ffmpeg",), {"hwaccel_args": "preset-vaapi"})])
+    assert {c_.body["update_topic"] for c_ in plan.calls} == {f"config/cameras/front/{n}" for n in ("record", "detect", "ffmpeg")}
+    w.apply(plan, backup_dir=tmp_path)
+    assert cfg_of(st)["detect"] == {"width": 1280, "fps": 10} and cfg_of(st)["ffmpeg"]["hwaccel_args"] == "preset-vaapi"
+
+
+def test_profile_settings(stub: Any, tmp_path: Path) -> None:
+    pytest.importorskip("yaml")
+    st, c = stub
+    st.cfg["profiles"] = {"home": {"friendly_name": "Home"}}
+    w = Writer(c, allow_write=True)
+    vals = {"labels": ["person"], "required_zones": ["rv_drive"]}
+    with pytest.raises(WriteRefused, match="no such profile"):
+        w.plan([ProfileSettingChange("front", "away", ("review", "alerts"), vals)])
+    with pytest.raises(WriteRefused, match="not an allowed profile setting path"):
+        w.plan([ProfileSettingChange("front", "home", ("ffmpeg",), {"hwaccel_args": "x"})])
+    plan = w.plan([ProfileSettingChange("front", "home", ("review", "alerts"), vals),
+                   ProfileSettingChange("front", "home", ("notifications",), {"enabled": True}),
+                   ProfileSettingChange("front", "home", ("objects", "track"), {"x": 1})])  # nonsense key is the schema's job
+    assert plan.diff.count("profile-setting") == 3 and "update_topic" not in plan.calls[0].body
+    res = w.apply(plan, backup_dir=tmp_path)
+    assert cfg_of(st)["profiles"]["home"]["review"]["alerts"]["labels"] == ["person"]
+    assert cfg_of(st)["profiles"]["home"]["notifications"]["enabled"] is True
+    assert w.rollback(res.handle)
+    assert "labels" not in cfg_of(st)["profiles"]["home"].get("review", {}).get("alerts", {})
+
+
+def test_profile_settings_in_a_new_profile_roll_back_whole(stub: Any, tmp_path: Path) -> None:
+    pytest.importorskip("yaml")
+    st, c = stub
+    w = Writer(c, allow_write=True)
+    res = w.apply(w.plan([ProfileSettingChange("front", "rv_away", ("notifications",), {"enabled": False}),
+                          ProfileChange("rv_away", "Away")]), backup_dir=tmp_path)  # order in the list does not matter
+    assert cfg_of(st)["profiles"]["rv_away"]["notifications"] == {"enabled": False} and "rv_away" in st.cfg["profiles"]
+    assert w.rollback(res.handle)
+    assert "rv_away" not in st.cfg["profiles"] and "rv_away" not in cfg_of(st).get("profiles", {})

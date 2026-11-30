@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Frigate writer: `ProfileSettingChange` (settings inside a profile); `SettingChange` also takes `record`, `detect` (width, height, fps) and `ffmpeg` (hwaccel_args).
+
 ## 0.4.0 (not tagged yet)
 
 - Shared pieces for the products (see docs/shared-api.md): `FrigateClient.latest/recording_snapshot/events/profiles/active_profile/zone_states`,
