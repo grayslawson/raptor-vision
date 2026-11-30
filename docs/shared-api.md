@@ -8,8 +8,12 @@ unless it names an extra. Import from the submodule; names below are stable with
 | Talk to Frigate (read) | `raptor_vision.frigate.FrigateClient`: `get`, `json`, `version`, `config`, `raw_config`, `schema`, `latest`, `recording_snapshot`, `events`, `profiles`, `active_profile`, `zone_states` |
 | One error class | `frigate.FrigateError` (`WriteRefused` is a subclass). Subclass the client, never a second error class. |
 | Version gate | `frigate.SUPPORTED_VERSIONS`, `minor_of("0.18.3-x") -> "0.18"`, `is_supported(version, supported=...)` |
-| Validate against Frigate's schema | `schema.validate_fragment(client.schema(), path, value) -> list[str]` (extra `[validate]`) |
+| Validate against Frigate's schema | `schema.validate_fragment(client.schema(), path, value) -> list[str]` (extra `[validate]`), or `Writer(..., validate_schema=True)` |
 | One diff and one writer | `frigate.Writer.plan(...).diff`; do not render a second diff |
+| Remove what we made | `Writer.plan([Removal(kind, camera, name)])` (prefix-owned items only) |
+| Non-geometry settings | `SettingChange(camera, path, values)` (allowlisted, hand-set keys refused; needs `[yaml]`) |
+| Home/away/night profiles | `ProfileChange`, `Writer.activate_profile(name\|None)` |
+| Per-PTZ-preset zone sets | `Writer.select_zones(camera, on, off)` (runtime switch, not Profiles; see docs/frigate-writer.md) |
 | Event heat | `heat.event_center`, `heat.event_points(events, after=)`, `heat.heat_grid(points, cols, rows, now=, half_life_days=)`, `heat.cell_heat(grid, x, y)` |
 | Interest of a region | `interest.interest(label, entry, heat, model)`; knows the `wall_eaves` alias |
 | Map storage | `mapstore.MapStore(root, keep=4)`: `put(camera, kind, body, files)`, `latest(camera, kind)`, `read_file(map, name)`; `mapstore.safe_name(s)` for path segments |

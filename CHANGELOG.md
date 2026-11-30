@@ -7,6 +7,10 @@
   `mapstore.safe_name`.
 - `parse_regions(coords=...)` and `Labeller(coords=...)`: settle pixel versus per-mille coordinates explicitly (the old guess stays the default).
 - Tests for `OnnxSegmenter`, `FrigateClient.schema()` and the OWLv2 entry pass (model mocked).
+- Frigate writer: `Removal` (delete only items the writer created), `SettingChange` (object filters, review, stationary, audio; hand-set
+  keys refused), `ProfileChange` plus `Writer.activate_profile` (Frigate 0.18 Profiles), `Writer.select_zones` (runtime zone sets for
+  per-preset zones), `Writer(validate_schema=True)`. Extras `[validate]` (jsonschema) and `[yaml]` (PyYAML).
+  Research result: Profiles are global and cannot carry per-preset zone sets (docs/frigate-writer.md).
 - Docs: the three losing Round 10 drawing designs and a shared frame-source interface are marked dropped.
 
 ## 0.3.0 (2026-11-30)
