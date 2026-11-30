@@ -18,4 +18,4 @@ These were left open when the scene layer was extracted (November 2026). Each is
 6. **`Frame.kind`.** `day` or `night` only. Frame is a plain dataclass and does not validate; a caller with a third state (dusk,
    IR) maps it to one of the two. **Owner decision if wanted:** widen the `Kind` literal in a later minor version.
 
-Known edge: pixel coordinates on images of 1000 px or less in a model reply are read as per-mille (prompts ask for fractions).
+Pixel coordinates on images of 1000 px or less look like per-mille, so `auto` guesses per-mille there. The caller who knows its model sends pixels settles it: `Labeller(..., coords="pixels")` or `parse_regions(..., coords="pixels")` (and `"permille"` to force the other reading).
