@@ -324,6 +324,13 @@ def _norm(key: str, v: Any) -> Any:
     return v
 
 
+def _covers(live: Any, want: Any, key: str = "") -> bool:
+    """True when ``live`` holds ``want``: dicts as a recursive subset (Frigate fills in defaults around what we wrote), the rest exact."""
+    if isinstance(want, dict):
+        return isinstance(live, dict) and all(k in live and _covers(live[k], v, k) for k, v in want.items())
+    return bool(_norm(key, live) == _norm(key, want))
+
+
 def _merge(into: dict[str, Any], new: dict[str, Any]) -> None:
     for k, v in new.items():
         if isinstance(v, dict) and isinstance(into.get(k), dict):
@@ -552,7 +559,7 @@ class _Ctx:
             return
         old = _walk(cam, sc.path)
         old = old if isinstance(old, dict) else {}
-        diffs = [f"{k}: {old.get(k)!r} -> {v!r}" for k, v in sc.values.items() if _norm(k, old.get(k)) != _norm(k, v)]
+        diffs = [f"{k}: {old.get(k)!r} -> {v!r}" for k, v in sc.values.items() if not _covers(old.get(k), v, k)]
         if not diffs:
             return
         self.check_schema(tag, ("cameras", sc.camera, *sc.path), sc.values)
@@ -602,7 +609,7 @@ class _Ctx:
             return
         old = _walk(cam, ("profiles", ps.profile, *ps.path))
         old = old if isinstance(old, dict) else {}
-        diffs = [f"{k}: {old.get(k)!r} -> {v!r}" for k, v in ps.values.items() if _norm(k, old.get(k)) != _norm(k, v)]
+        diffs = [f"{k}: {old.get(k)!r} -> {v!r}" for k, v in ps.values.items() if not _covers(old.get(k), v, k)]
         if not diffs:
             return
         self.check_schema(tag, ("cameras", ps.camera, "profiles", ps.profile, *ps.path), ps.values)
@@ -948,6 +955,8 @@ class Writer:
                 item = (_items(cfg, e.kind, e.camera) or {}).get(e.name)
             if e.fields is None:
                 ok = item is None
+            elif e.kind in ("setting", "profile_setting"):
+                ok = _covers(item, e.fields)
             else:
                 # 0.17 zones have no `enabled` field: Frigate drops it, so an absent key is not a mismatch (found on a real 0.17)
                 ok = isinstance(item, dict) and all(
