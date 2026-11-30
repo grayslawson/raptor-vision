@@ -6,3 +6,5 @@ updates:
   - package-ecosystem: pip
     directory: /
     schedule: {interval: weekly}
+    # A library raises its dependency floors only when the code needs a newer API.
+    versioning-strategy: increase-if-necessary
