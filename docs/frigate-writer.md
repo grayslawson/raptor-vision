@@ -76,7 +76,7 @@ Paths written: `cameras.<cam>.zones.<id>`, `cameras.<cam>.motion.mask.<id>`, `ca
 - **`SettingChange(camera, path, values)`** merges keys into one setting node. Allowed paths only: `objects.filters.<label>`,
   `review.alerts`, `review.detections`, `detect.stationary`, `audio`, `audio.filters.<label>`. A key the YAML on disk sets by hand is
   refused ("user-set, never modified"); keys that only exist as Frigate defaults can be set. Rollback deletes the keys again,
-  so Frigate's default returns and the file is as it was. Needs PyYAML (`raptor-vision[yaml]`) to read the raw YAML. List order
+  so Frigate's default returns. Frigate may keep an empty parent node (for example `review: alerts: {}`) in the YAML afterwards; it is harmless and means the same as the default. Needs PyYAML (`raptor-vision[yaml]`) to read the raw YAML. List order
   does not count as a change for `labels`, `required_zones`, `listen`.
 - **`Writer(validate_schema=True)`** checks every fragment against Frigate's own schema and refuses the plan with Frigate's
   message. Needs `raptor-vision[validate]`.
