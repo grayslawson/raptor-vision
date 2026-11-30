@@ -121,3 +121,17 @@ def test_profile_settings_and_record_against_real_frigate(tmp_path: Path) -> Non
     r = w.apply(w.plan([SettingChange(CAM, ("record",), {"continuous": {"days": 2}})]), backup_dir=tmp_path)
     assert c.config()["cameras"][CAM]["record"]["continuous"]["days"] == 2
     assert w.rollback(r.handle)
+
+
+def test_setting_rollback_leaves_no_empty_node_against_real_frigate(tmp_path: Path) -> None:
+    pytest.importorskip("yaml")
+    import yaml
+
+    assert URL
+    c = FrigateClient(URL)
+    w = Writer(c, allow_write=True)
+    res = w.apply(w.plan([SettingChange(CAM, ("review", "alerts"), {"labels": ["person"]})]), backup_dir=tmp_path)
+    assert c.config()["cameras"][CAM]["review"]["alerts"]["labels"] == ["person"]
+    assert w.rollback(res.handle)
+    cam = yaml.safe_load(c.raw_config())["cameras"][CAM]
+    assert "alerts" not in (cam.get("review") or {}), cam.get("review")

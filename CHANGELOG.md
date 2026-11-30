@@ -6,6 +6,8 @@
   nested nodes (for example `record.alerts`) no longer fail the check and roll back.
 
 - Frigate writer: `ProfileSettingChange` (settings inside a profile); `SettingChange` also takes `record`, `detect` (width, height, fps) and `ffmpeg` (hwaccel_args).
+- CI job `frigate-live` runs `tests/test_frigate_live.py` against a disposable Frigate 0.18.3 (CPU detector, synthetic video, config in `tests/frigate_ci/`).
+- `SettingChange` rollback deletes a node the YAML never had (e.g. `review.alerts`) instead of leaving `alerts: {}` behind.
 
 ## 0.4.0 (not tagged yet)
 

@@ -180,6 +180,10 @@ def test_setting_merges_checks_hand_set_keys_and_rolls_back(stub: Any, tmp_path:
     assert "~ setting front/objects.filters.car: min_score: 0.5 -> 0.65" in plan.diff
     assert "labels" not in plan.diff.split("review.alerts")[1].split(";")[0]  # same set, other order: not a change
     assert {c_.body["update_topic"] for c_ in plan.calls} == {"config/cameras/front/objects", "config/cameras/front/review"}
+    # a node the YAML never had is deleted whole; car.threshold is hand-set, so car keeps keys only
+    undo = {c_.body["update_topic"]: c_.body["config_data"] for c_ in plan.inverse}
+    assert undo["config/cameras/front/review"] == {"cameras": {"front": {"review": {"alerts": None}}}}
+    assert undo["config/cameras/front/objects"]["cameras"]["front"]["objects"]["filters"]["car"] == {"min_score": None}
     res = w.apply(plan, backup_dir=tmp_path)
     assert cfg_of(st)["objects"]["filters"]["car"] == {"min_score": 0.65, "threshold": 0.7}  # merged, threshold untouched
     assert cfg_of(st)["review"]["alerts"]["required_zones"] == ["rv_drive"]
