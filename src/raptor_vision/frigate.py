@@ -253,7 +253,9 @@ class Writer:
         supported: tuple[str, ...] = SUPPORTED_VERSIONS,
         prefix: str = DEFAULT_PREFIX,
         locked: tuple[str, ...] = (),
+        settle: float | None = None,
     ) -> None:
+        self.settle = settle  # seconds read-back may wait for Frigate's async apply; None = module SETTLE
         self.client, self.allow_write, self.supported, self.prefix, self.locked = client, allow_write, supported, prefix, set(locked)
         with _LOCKS_GUARD:
             self._lock = _LOCKS.setdefault(client.base, threading.Lock())
@@ -412,7 +414,7 @@ class Writer:
         self.client._send(c.method, c.path, c.params, c.body)
 
     def _verify(self, expects: tuple[Expect, ...]) -> list[str]:
-        deadline = time.monotonic() + SETTLE
+        deadline = time.monotonic() + (SETTLE if self.settle is None else self.settle)
         while True:
             bad = self._check(expects)
             if not bad or time.monotonic() >= deadline:
