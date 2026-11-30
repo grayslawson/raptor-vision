@@ -2,7 +2,31 @@
 
 ## Unreleased
 
-## 0.3.0 (release candidate)
+- `mapstore`: public `MapStore.get(camera, kind, map_id)`, `list(camera, kind=None)` (newest first, records only) and `delete(camera, kind, map_id)`.
+
+- `ProfileSettingChange`: the track override is `path=("objects",), values={"track": [...]}` (the old `("objects","track")` path could not hold a list).
+
+- Frigate writer: read-back of `SettingChange`/`ProfileSettingChange` compares nested dicts as a subset, so Frigate's default-filled
+  nested nodes (for example `record.alerts`) no longer fail the check and roll back.
+
+- Frigate writer: `ProfileSettingChange` (settings inside a profile); `SettingChange` also takes `record`, `detect` (width, height, fps) and `ffmpeg` (hwaccel_args).
+- CI job `frigate-live` runs `tests/test_frigate_live.py` against a disposable Frigate 0.18.3 (CPU detector, synthetic video, config in `tests/frigate_ci/`).
+- `SettingChange` rollback deletes a node the YAML never had (e.g. `review.alerts`) instead of leaving `alerts: {}` behind.
+
+## 0.4.0 (not tagged yet)
+
+- Shared pieces for the products (see docs/shared-api.md): `FrigateClient.latest/recording_snapshot/events/profiles/active_profile/zone_states`,
+  public version gate (`minor_of`, `is_supported`), `heat` (event heat helpers), `schema.validate_fragment` (extra `[validate]`),
+  `mapstore.safe_name`.
+- `parse_regions(coords=...)` and `Labeller(coords=...)`: settle pixel versus per-mille coordinates explicitly (the old guess stays the default).
+- Tests for `OnnxSegmenter`, `FrigateClient.schema()` and the OWLv2 entry pass (model mocked).
+- Frigate writer: `Removal` (delete only items the writer created), `SettingChange` (object filters, review, stationary, audio; hand-set
+  keys refused), `ProfileChange` plus `Writer.activate_profile` (Frigate 0.18 Profiles), `Writer.select_zones` (runtime zone sets for
+  per-preset zones), `Writer(validate_schema=True)`. Extras `[validate]` (jsonschema) and `[yaml]` (PyYAML).
+  Research result: Profiles are global and cannot carry per-preset zone sets (docs/frigate-writer.md).
+- Docs: the three losing Round 10 drawing designs and a shared frame-source interface are marked dropped.
+
+## 0.3.0 (2026-11-30)
 
 - Package root exports the common names lazily (`Frame`, `Region`, `Labeller`, `ProviderConfig`, `TaskConfig`, `Writer`, ...)
   and `__version__`. Additive; submodule imports are unchanged.

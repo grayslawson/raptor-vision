@@ -9,11 +9,16 @@ Used by [Kestrel](https://github.com/grayslawson/kestrel) (proposes Frigate zone
 
 ## Install
 
+raptor-vision is not on PyPI. The PyPI name `raptor-vision` belongs to an unrelated project, so
+`pip install raptor-vision` installs the wrong package. Install from a release tag instead:
+
 ```
-pip install raptor-vision            # the core needs only Pillow
-pip install "raptor-vision[segment]" # adds numpy and onnxruntime for segmentation and polygon refinement
-pip install "raptor-vision[entry]"   # adds transformers and torch for OWLv2 in the entry pass
+pip install "raptor-vision @ git+https://github.com/grayslawson/raptor-vision@v0.3.0"            # the core needs only Pillow
+pip install "raptor-vision[segment] @ git+https://github.com/grayslawson/raptor-vision@v0.3.0"   # adds numpy and onnxruntime for segmentation and polygon refinement
+pip install "raptor-vision[entry] @ git+https://github.com/grayslawson/raptor-vision@v0.3.0"     # adds transformers and torch for OWLv2 in the entry pass
 ```
+
+Each GitHub release also has the wheel attached.
 
 Python 3.11 or newer.
 
@@ -53,6 +58,7 @@ w.rollback(result.handle)                          # if they change their mind
 It checks the Frigate version (0.18 gets zones and masks; 0.17 gets zones only), refuses locked or hand-made items, backs up the config, refuses a stale plan, reads the result
 back, and can roll back. Privacy masks always need `approved_by`. Only one writer per Frigate: Kestrel when present, else
 Osprey. Details in [docs/frigate-writer.md](docs/frigate-writer.md).
+The shared pieces both products use (Frigate client, version gate, schema check, event heat, map store) are listed in [docs/shared-api.md](docs/shared-api.md).
 
 ## Public API and stability
 

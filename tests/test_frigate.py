@@ -33,9 +33,14 @@ class Stub:
         self.raw_forbidden = False  # non-admin token: /api/config/raw answers 403
         self.delay_set = 0.0  # seconds before an accepted set shows up in /api/config (Frigate applies it asynchronously)
         self.drop_after_set = False  # accept set but do not change anything (read-back mismatch)
+        self.raw_text: str | None = None  # the YAML on disk when it differs from the live config (defaults are not in it)
+        self.active_profile: str | None = None
+        self.schema: dict[str, Any] | None = None
+        self.events: list[dict[str, Any]] = []
+        self.defaults: dict[tuple[str, ...], Any] = {}
 
     def raw(self) -> str:
-        return json.dumps(self.cfg, sort_keys=True)
+        return self.raw_text if self.raw_text is not None else json.dumps(self.cfg, sort_keys=True)
 
 
 def _set_path(cfg: dict[str, Any], path: list[str], value: Any) -> None:
@@ -45,6 +50,12 @@ def _set_path(cfg: dict[str, Any], path: list[str], value: Any) -> None:
         cfg.pop(path[-1], None)
     else:
         cfg[path[-1]] = value
+
+
+def _get(cfg: Any, path: tuple[str, ...]) -> Any:
+    for p in path:
+        cfg = cfg.get(p) if isinstance(cfg, dict) else None
+    return cfg
 
 
 def _flat(d: dict[str, Any], pre: list[str]) -> Iterator[tuple[list[str], Any]]:
@@ -76,7 +87,17 @@ def stub() -> Iterator[tuple[Stub, FrigateClient]]:
 
         def do_GET(self) -> None:
             st.requests.append(("GET", self.path, None))
-            if self.path == "/api/version":
+            if self.path == "/api/config/schema.json" and st.schema is not None:
+                self._send(200, json.dumps(st.schema))
+            elif self.path.startswith("/api/events"):
+                self._send(200, json.dumps(st.events))
+            elif self.path == "/api/profiles":
+                self._send(200, json.dumps({"profiles": [{"name": n, "friendly_name": p.get("friendly_name", n)}
+                                                         for n, p in (st.cfg.get("profiles") or {}).items()],
+                                            "active_profile": st.active_profile}))
+            elif self.path == "/api/profile/active":
+                self._send(200, json.dumps({"active_profile": st.active_profile}))
+            elif self.path == "/api/version":
                 self._send(200, st.version, "text/plain")
             elif self.path == "/api/config":
                 self._send(200, json.dumps(st.cfg))
@@ -93,11 +114,22 @@ def stub() -> Iterator[tuple[Stub, FrigateClient]]:
         def do_PUT(self) -> None:
             body = json.loads(self._body())
             st.requests.append(("PUT", self.path, body))
+            parts = self.path.split("/")
+            if parts[:3] == ["", "api", "camera"]:  # runtime switches: /api/camera/<cam>/set/zone/<name> and /set/profile
+                if st.fail_set:
+                    return self._send(400, json.dumps({"success": False}))
+                if parts[4:6] == ["set", "profile"]:
+                    st.active_profile = None if body["value"] == "none" else body["value"]
+                elif parts[4:6] == ["set", "zone"] and not st.drop_after_set:
+                    st.cfg["cameras"][parts[3]]["zones"][parts[6]]["enabled"] = body["value"] == "ON"
+                return self._send(200, json.dumps({"success": True}))
             if st.fail_set:
                 return self._send(400, json.dumps({"success": False, "message": "invalid"}))
             def apply() -> None:
                 for path, v in _flat(body["config_data"], []):
                     _set_path(st.cfg, path, v)
+                for path, v in st.defaults.items():  # Frigate shows its default again once a key is deleted
+                    _set_path(st.cfg, list(path), v) if _get(st.cfg, path) is None else None
 
             if not st.drop_after_set:
                 if st.delay_set:

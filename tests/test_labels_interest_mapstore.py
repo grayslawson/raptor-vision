@@ -61,3 +61,32 @@ def test_map_store_refuses_path_tricks(tmp_path: Path) -> None:
     assert st.read_file(rec, "../../etc/passwd") is None and not list(tmp_path.parent.glob("evil*"))
     with pytest.raises(ValueError):
         st.put("front", "day", {}, {"map.json": b"x"})
+
+
+def test_safe_name() -> None:
+    from raptor_vision.mapstore import safe_name
+
+    assert safe_name("20261130-1.jpg") == "20261130-1.jpg"
+    for bad in ("", ".hidden", "a/b", "..", "a b", "a\0"):
+        with pytest.raises(ValueError):
+            safe_name(bad)
+
+
+def test_map_store_get_list_delete(tmp_path: Path) -> None:
+    now = [100.0]
+    st = MapStore(tmp_path, keep=3, clock=lambda: now[0])
+    a = st.put("cam", "survey", {"n": 1}, {"p.jpg": b"x"})
+    now[0] = 200.0
+    b = st.put("cam", "survey", {"n": 2})
+    now[0] = 300.0
+    c = st.put("cam", "other", {"n": 3})
+    assert st.get("cam", "survey", a["id"]) == a and st.get("cam", "survey", 99) is None
+    assert [r["n"] for r in st.list("cam", "survey")] == [2, 1]
+    assert [r["n"] for r in st.list("cam")] == [3, 2, 1] and "p.jpg" not in str(st.list("cam"))
+    assert st.list("nope") == [] and st.list("cam", "none") == []
+    assert st.delete("cam", "survey", b["id"]) and not st.delete("cam", "survey", b["id"])
+    assert st.latest("cam", "survey") == a and st.get("cam", "other", c["id"]) == c
+    with pytest.raises(ValueError):
+        st.list("../x")
+    with pytest.raises(ValueError):
+        st.delete("cam", "..", 1)

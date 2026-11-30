@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -18,6 +19,15 @@ from typing import Any
 from urllib.parse import quote
 
 _BODY = "map.json"
+_List = list  # `list` is a MapStore method below; annotations in the class use this alias
+_SAFE_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+def safe_name(name: str) -> str:
+    """Return ``name`` when it is safe as one path segment (letters, digits, ``_ . -``, no leading dot), else raise ValueError."""
+    if not _SAFE_NAME.match(name) or name.startswith("."):
+        raise ValueError("unsafe name")
+    return name
 
 
 def _safe(part: str, what: str) -> str:
@@ -43,7 +53,7 @@ class MapStore:
         return self.root / _safe(camera, "camera") / _safe(kind, "kind")
 
     @staticmethod
-    def _ids(base: Path) -> list[int]:
+    def _ids(base: Path) -> _List[int]:
         return sorted((int(p.name) for p in base.iterdir() if p.name.isdigit() and p.is_dir()), reverse=True) if base.is_dir() else []
 
     def put(self, camera: str, kind: str, body: Mapping[str, Any], files: Mapping[str, bytes] | None = None) -> dict[str, Any]:
@@ -79,6 +89,26 @@ class MapStore:
             if (rec := self._read(camera, kind, map_id)) is not None:
                 return rec
         return None
+
+    def get(self, camera: str, kind: str, map_id: int) -> dict[str, Any] | None:
+        """One map record by id (an older one included), or None when it is gone."""
+        return self._read(camera, kind, map_id)
+
+    def list(self, camera: str, kind: str | None = None) -> _List[dict[str, Any]]:
+        """Records of a camera, newest first (ids descend per kind; with ``kind=None`` all kinds, newest ``ts`` first). No file bytes."""
+        cam = self.root / _safe(camera, "camera")
+        kinds = [kind] if kind is not None else sorted(p.name for p in cam.iterdir() if p.is_dir()) if cam.is_dir() else []
+        recs = [r for k in kinds for i in self._ids(self._dir(camera, k)) if (r := self._read(camera, k, i)) is not None]
+        return recs if kind is not None else sorted(recs, key=lambda r: float(r.get("ts", 0)), reverse=True)
+
+    def delete(self, camera: str, kind: str, map_id: int) -> bool:
+        """Remove one map and its files. True if it existed."""
+        path = self._dir(camera, kind) / str(int(map_id))
+        with self._lock:
+            if not path.is_dir():
+                return False
+            shutil.rmtree(path)
+            return True
 
     def read_file(self, map: Mapping[str, Any], name: str) -> bytes | None:
         """A file of a map (the record ``put`` or ``latest`` returned), or None when it is gone."""

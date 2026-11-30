@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "raptor-vision"
-version = "0.3.0"
+version = "0.4.0"
 description = "Scene understanding for security cameras: labelled regions from a picture, shared by Kestrel and Osprey."
 readme = "README.md"
 authors = [{ name = "grayslawson" }]
@@ -26,8 +26,10 @@ dependencies = ["Pillow>=10.0"]
 
 [project.optional-dependencies]
 segment = ["numpy>=1.26", "onnxruntime>=1.17"]
+validate = ["jsonschema>=4.18"]
+yaml = ["pyyaml>=6"]
 entry = ["transformers>=4.45", "torch>=2.2"]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "numpy>=1.26", "onnxruntime>=1.17"]
+dev = ["pytest>=8", "jsonschema>=4.18", "pyyaml>=6", "types-PyYAML", "types-jsonschema", "ruff>=0.6", "mypy>=1.11", "numpy>=1.26", "onnxruntime>=1.17"]
 
 [project.urls]
 Homepage = "https://github.com/grayslawson/raptor-vision"
