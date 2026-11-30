@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "raptor-vision"
-version = "0.3.0"
+version = "0.4.0"
 description = "Scene understanding for security cameras: labelled regions from a picture, shared by Kestrel and Osprey."
 readme = "README.md"
 authors = [{ name = "grayslawson" }]
