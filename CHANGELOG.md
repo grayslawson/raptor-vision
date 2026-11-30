@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.3.0 (release candidate)
+## 0.3.0 (2026-11-30)
 
 - Package root exports the common names lazily (`Frame`, `Region`, `Labeller`, `ProviderConfig`, `TaskConfig`, `Writer`, ...)
   and `__version__`. Additive; submodule imports are unchanged.
