@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Frigate writer: read-back of `SettingChange`/`ProfileSettingChange` compares nested dicts as a subset, so Frigate's default-filled
+  nested nodes (for example `record.alerts`) no longer fail the check and roll back.
+
 - Frigate writer: `ProfileSettingChange` (settings inside a profile); `SettingChange` also takes `record`, `detect` (width, height, fps) and `ffmpeg` (hwaccel_args).
 
 ## 0.4.0 (not tagged yet)

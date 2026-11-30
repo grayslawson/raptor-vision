@@ -267,3 +267,22 @@ def test_profile_settings_in_a_new_profile_roll_back_whole(stub: Any, tmp_path: 
     assert cfg_of(st)["profiles"]["rv_away"]["notifications"] == {"enabled": False} and "rv_away" in st.cfg["profiles"]
     assert w.rollback(res.handle)
     assert "rv_away" not in st.cfg["profiles"] and "rv_away" not in cfg_of(st).get("profiles", {})
+
+
+def test_nested_setting_read_back_tolerates_frigate_defaults(stub: Any, tmp_path: Path) -> None:
+    pytest.importorskip("yaml")
+    st, c = stub
+    # Frigate fills defaults around what we write: live alerts carries pre_capture/post_capture and float days
+    st.raw_text = json.dumps({"cameras": {"front": {}}})
+    alerts = {"pre_capture": 5, "post_capture": 5, "retain": {"days": 10.0, "mode": "all"}}
+    st.cfg["cameras"]["front"]["record"] = {"enabled": True, "alerts": alerts}
+    w = Writer(c, allow_write=True)
+    want = {"alerts": {"retain": {"days": 18, "mode": "motion"}}, "continuous": {"days": 3}}
+    plan = w.plan([SettingChange("front", ("record",), want)])
+
+    res = w.apply(plan, backup_dir=tmp_path)
+    live = cfg_of(st)["record"]
+    assert live["alerts"]["pre_capture"] == 5 and live["alerts"]["retain"] == {"days": 18, "mode": "motion"}  # merged, defaults kept
+    with pytest.raises(WriteRefused, match="nothing to change"):
+        w.plan([SettingChange("front", ("record",), want)])  # already covered: a no-op, not a diff
+    assert res.ok
