@@ -42,6 +42,12 @@ class WriteRefused(FrigateError):
     """A safety rule said no (read-only, version, locked, foreign, stale, approval)."""
 
 
+def _cam(name: str) -> str:
+    if not _CAM.match(name):
+        raise ValueError(f"bad camera name: {name!r}")
+    return name
+
+
 class FrigateClient:
     """HTTP client. ``get`` is public; the only write path is the private ``_send``, used by Writer."""
 
@@ -102,6 +108,39 @@ class FrigateClient:
         if not isinstance(d, dict):
             raise FrigateError("schema is not an object")
         return d
+
+    def latest(self, camera: str, height: int = 720) -> bytes:
+        """The newest picture of a camera (JPEG bytes)."""
+        return self.get(f"/api/{_cam(camera)}/latest.jpg", h=height)
+
+    def recording_snapshot(self, camera: str, ts: float, height: int = 720) -> bytes:
+        """A JPEG cut from the recording at unix time ``ts``."""
+        return self.get(f"/api/{_cam(camera)}/recordings/{ts:.3f}/snapshot.jpg", height=height)
+
+    def events(self, camera: str | None = None, limit: int = 100, after: float | None = None, before: float | None = None,
+               label: str | None = None) -> list[dict[str, Any]]:
+        """Frigate's event history (newest first), optionally for one camera, label and time window. Never None."""
+        d = self.json("/api/events", cameras=_cam(camera) if camera else None, limit=limit,
+                      after=None if after is None else f"{after:.0f}", before=None if before is None else f"{before:.0f}",
+                      labels=label)
+        return [e for e in d if isinstance(e, dict)] if isinstance(d, list) else []
+
+    def profiles(self) -> dict[str, Any]:
+        """``{"profiles": [{"name", "friendly_name"}], "active_profile": name | None, ...}`` (Frigate 0.18+)."""
+        d = self.json("/api/profiles")
+        if not isinstance(d, dict):
+            raise FrigateError("profiles is not an object")
+        return d
+
+    def active_profile(self) -> str | None:
+        d = self.json("/api/profile/active")
+        name = d.get("active_profile") if isinstance(d, dict) else None
+        return name if isinstance(name, str) and name else None
+
+    def zone_states(self, camera: str) -> dict[str, bool]:
+        """``{zone: enabled}`` as Frigate runs it now (runtime toggles included)."""
+        zones = (self.config().get("cameras", {}).get(camera) or {}).get("zones") or {}
+        return {n: bool(z.get("enabled", True)) for n, z in zones.items() if isinstance(z, dict)}
 
     def raw_config(self) -> str:
         """The YAML on disk (admin only). Frigate sends it as a JSON string; a plain body is accepted too."""
@@ -230,6 +269,17 @@ def _minor(version: str) -> tuple[int, int] | None:
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
+def minor_of(version: str) -> str | None:
+    """``"0.18.3-abc"`` -> ``"0.18"``; None when the string is not a Frigate version."""
+    m = _minor(version)
+    return f"{m[0]}.{m[1]}" if m else None
+
+
+def is_supported(version: str, supported: tuple[str, ...] = SUPPORTED_VERSIONS) -> bool:
+    """The version gate: True when the minor line of ``version`` is in ``supported``."""
+    return minor_of(version) in supported
+
+
 def _config_data(kind: Kind, cam: str, items: dict[str, Any]) -> dict[str, Any]:
     inner: dict[str, Any]
     inner = {"zones": items} if kind == "zone" else {"motion" if kind == "motion_mask" else "objects": {"mask": items}}
@@ -266,7 +316,7 @@ class Writer:
             raise ValueError("no changes")
         version = self.client.version()
         minor = _minor(version)
-        if minor is None or f"{minor[0]}.{minor[1]}" not in self.supported:
+        if minor is None or not is_supported(version, self.supported):
             raise WriteRefused(f"Frigate {version!r} is not a supported version ({', '.join(self.supported)})")
         try:
             raw: str | None = self.client.raw_config()

@@ -61,3 +61,12 @@ def test_map_store_refuses_path_tricks(tmp_path: Path) -> None:
     assert st.read_file(rec, "../../etc/passwd") is None and not list(tmp_path.parent.glob("evil*"))
     with pytest.raises(ValueError):
         st.put("front", "day", {}, {"map.json": b"x"})
+
+
+def test_safe_name() -> None:
+    from raptor_vision.mapstore import safe_name
+
+    assert safe_name("20261130-1.jpg") == "20261130-1.jpg"
+    for bad in ("", ".hidden", "a/b", "..", "a b", "a\0"):
+        with pytest.raises(ValueError):
+            safe_name(bad)

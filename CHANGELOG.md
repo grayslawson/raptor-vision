@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Shared pieces for the products (see docs/shared-api.md): `FrigateClient.latest/recording_snapshot/events/profiles/active_profile/zone_states`,
+  public version gate (`minor_of`, `is_supported`), `heat` (event heat helpers), `schema.validate_fragment` (extra `[validate]`),
+  `mapstore.safe_name`.
+- `parse_regions(coords=...)` and `Labeller(coords=...)`: settle pixel versus per-mille coordinates explicitly (the old guess stays the default).
+- Tests for `OnnxSegmenter`, `FrigateClient.schema()` and the OWLv2 entry pass (model mocked).
+- Docs: the three losing Round 10 drawing designs and a shared frame-source interface are marked dropped.
+
 ## 0.3.0 (2026-11-30)
 
 - Package root exports the common names lazily (`Frame`, `Region`, `Labeller`, `ProviderConfig`, `TaskConfig`, `Writer`, ...)

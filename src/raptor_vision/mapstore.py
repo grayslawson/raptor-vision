@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -18,6 +19,14 @@ from typing import Any
 from urllib.parse import quote
 
 _BODY = "map.json"
+_SAFE_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+def safe_name(name: str) -> str:
+    """Return ``name`` when it is safe as one path segment (letters, digits, ``_ . -``, no leading dot), else raise ValueError."""
+    if not _SAFE_NAME.match(name) or name.startswith("."):
+        raise ValueError("unsafe name")
+    return name
 
 
 def _safe(part: str, what: str) -> str:
