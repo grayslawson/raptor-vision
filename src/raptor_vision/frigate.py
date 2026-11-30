@@ -562,7 +562,8 @@ class _Ctx:
         # and the file is byte-for-byte what it was. Writing the default back would turn it into a "user-set" key.
         self.lines.append(f"~ setting {tag}: " + "; ".join(diffs))
         self.put(self.groups, topic, base, dict(sc.values))
-        self.put(self.undo, topic, base, dict.fromkeys(sc.values))
+        # a node the YAML never had is deleted whole, so rollback leaves no empty `alerts: {}` behind
+        self.put(self.undo, topic, base, None if hand is None else dict.fromkeys(sc.values))
         self.expect.append(Expect("setting", sc.camera, dotted, dict(sc.values)))
         self.undo_expect.append(Expect("setting", sc.camera, dotted, {k: old[k] for k in sc.values if k in old}))
 
