@@ -58,6 +58,7 @@ w.rollback(result.handle)                          # if they change their mind
 It checks the Frigate version (0.18 gets zones and masks; 0.17 gets zones only), refuses locked or hand-made items, backs up the config, refuses a stale plan, reads the result
 back, and can roll back. Privacy masks always need `approved_by`. Only one writer per Frigate: Kestrel when present, else
 Osprey. Details in [docs/frigate-writer.md](docs/frigate-writer.md).
+The shared pieces both products use (Frigate client, version gate, schema check, event heat, map store) are listed in [docs/shared-api.md](docs/shared-api.md).
 
 ## Public API and stability
 
