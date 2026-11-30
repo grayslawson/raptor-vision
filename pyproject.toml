@@ -4,9 +4,21 @@ build-backend = "hatchling.build"
 
 [project]
 name = "raptor-vision"
-version = "0.2.0"
+version = "0.3.0"
 description = "Scene understanding for security cameras: labelled regions from a picture, shared by Kestrel and Osprey."
 readme = "README.md"
+authors = [{ name = "grayslawson" }]
+keywords = ["security-camera", "frigate", "vision", "nvr"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
 license = "MIT"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
@@ -19,6 +31,8 @@ dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "numpy>=1.26", "onnxruntime>=1.17
 
 [project.urls]
 Homepage = "https://github.com/grayslawson/raptor-vision"
+Changelog = "https://github.com/grayslawson/raptor-vision/blob/main/CHANGELOG.md"
+Issues = "https://github.com/grayslawson/raptor-vision/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/raptor_vision"]
@@ -30,6 +44,9 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 ignore = ["RUF012"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/raptor_vision/__init__.py" = ["F401"]  # TYPE_CHECKING re-exports for the lazy API
 
 [tool.mypy]
 strict = true

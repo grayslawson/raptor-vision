@@ -46,13 +46,19 @@ from raptor_vision.frigate import Change, FrigateClient, Writer
 w = Writer(FrigateClient("http://frigate:5000", token_file="/run/secrets/frigate"), allow_write=True)
 plan = w.plan([Change("zone", "front", "rv_driveway", [(0.1, 0.5), (0.9, 0.5), (0.9, 0.95), (0.1, 0.95)], objects=("car",))])
 print(plan.diff)                                   # show this to the person
-result = w.apply(plan, approved_by="grays", backup_dir="/data/frigate-backups")
+result = w.apply(plan, approved_by="owner", backup_dir="/data/frigate-backups")
 w.rollback(result.handle)                          # if they change their mind
 ```
 
-It checks the Frigate version, refuses locked or hand-made items, backs up the config, refuses a stale plan, reads the result
+It checks the Frigate version (0.18 gets zones and masks; 0.17 gets zones only), refuses locked or hand-made items, backs up the config, refuses a stale plan, reads the result
 back, and can roll back. Privacy masks always need `approved_by`. Only one writer per Frigate: Kestrel when present, else
 Osprey. Details in [docs/frigate-writer.md](docs/frigate-writer.md).
+
+## Public API and stability
+
+The common names import from the package root (`from raptor_vision import Frame, Labeller, Writer`) and load lazily. The package
+is typed (`py.typed`). Versions follow semver; while the major version is 0, a minor bump may change an API and the changelog
+says so. Answers to the contract questions are in [docs/contract.md](docs/contract.md).
 
 ## History
 

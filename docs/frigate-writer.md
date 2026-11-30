@@ -41,6 +41,10 @@ each backup.
 - **Backups first.** The raw YAML is saved before any call is made.
 - **No restart.** Zones and masks go through `PUT /api/config/set` with `requires_restart: 0` and the matching
   `update_topic`, so they take effect live. The writer never restarts Frigate unless you ask in `rollback`.
+- **Zone objects must be tracked.** A zone whose `objects` are not in the camera's `objects.track` is refused at plan time
+  (Frigate would reject the whole config).
+- **Read-back waits.** Frigate applies `/api/config/set` asynchronously (about 2 s), so read-back polls for up to
+  `frigate.SETTLE` seconds (10) before it calls a mismatch. On 0.17 zones have no `enabled` field; that key is not compared.
 - Changes are all or nothing: a plan with any refused change raises and no call is made.
 
 ## Frigate endpoints used (checked against the Frigate 0.18.3 source, `frigate/api/app.py`)
@@ -64,4 +68,6 @@ Paths written: `cameras.<cam>.zones.<id>`, `cameras.<cam>.motion.mask.<id>`, `ca
 - Rollback restores the fields a plan set to their earlier values. A field the plan added to an existing item (for example a
   friendly name) is not cleared; the backup file has the exact original.
 - Frigate setups that keep config in git will see drift after an apply. Commit the result or use the backup to compare.
-- Tests use a stub server, never a real Frigate.
+- Tests: a stub server in the normal suite, plus an opt-in integration test (`tests/test_frigate_live.py`, set
+  `RV_FRIGATE_URL`) that was run against a disposable Frigate 0.18.3 container: zone add, modify, rollback, masks, privacy
+  approval, locked item and untracked-object refusal. 0.17 was exercised by hand once (zones).
