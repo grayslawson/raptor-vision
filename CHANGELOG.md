@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Providers: a refused key (401/403, e.g. a blocked or revoked LiteLLM key) now backs off per model for 1 h, doubling to a
+  day, instead of being retried on every call.
+
 ## 0.4.0 (2026-12-01)
 
 - Shared pieces for the products (see docs/shared-api.md): `FrigateClient.latest/recording_snapshot/events/profiles/active_profile/zone_states`,

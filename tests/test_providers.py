@@ -58,6 +58,30 @@ def test_rate_limit_backs_off_and_doubles_then_resets_on_success(stub: Any) -> N
     assert len(s.calls) == 4
 
 
+def test_refused_key_backs_off_an_hour_doubling_to_a_day(stub: Any) -> None:
+    blocked = (401, {"error": {"message": "Authentication Error, Key is blocked."}})
+    replies = [blocked] * 7
+    s: Stub = stub(lambda req: replies.pop(0) if replies else (200, {"answers": {}}))
+    now = [1_800_000_000.0]
+    p = _provider(s.url, now)
+    waits = []
+    for _ in range(7):
+        with pytest.raises(ProviderError, match="http 401"):
+            _ask(p, "m")
+        wait = 0
+        while True:  # find when the model is called again, in 1 h steps
+            wait += 3600
+            now[0] += 3600
+            if not p._cooling("m"):
+                break
+        waits.append(wait // 3600)
+    assert waits == [1, 2, 4, 8, 16, 24, 24]  # hours, capped at a day
+    assert len(s.calls) == 7
+    _ask(p, "m")  # the key works again: the cooldown clears
+    _ask(p, "m")
+    assert len(s.calls) == 9
+
+
 def test_extra_body_and_chat_request_shape(stub: Any) -> None:
     s: Stub = stub(lambda req: (200, chat({"ok": True})))
     cfg = parse_provider("c", {"kind": "chat", "base_url": s.url, "private": True,
