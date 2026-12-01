@@ -13,14 +13,12 @@ raptor-vision is not on PyPI. The PyPI name `raptor-vision` belongs to an unrela
 `pip install raptor-vision` installs the wrong package. Install from a release tag instead:
 
 ```
-pip install "raptor-vision @ git+https://github.com/grayslawson/raptor-vision@v0.3.0"            # the core needs only Pillow
-pip install "raptor-vision[segment] @ git+https://github.com/grayslawson/raptor-vision@v0.3.0"   # adds numpy and onnxruntime for segmentation and polygon refinement
-pip install "raptor-vision[entry] @ git+https://github.com/grayslawson/raptor-vision@v0.3.0"     # adds transformers and torch for OWLv2 in the entry pass
+pip install "raptor-vision @ git+https://github.com/grayslawson/raptor-vision@v0.4.0"            # the core needs only Pillow
+pip install "raptor-vision[segment] @ git+https://github.com/grayslawson/raptor-vision@v0.4.0"   # adds numpy and onnxruntime for segmentation and polygon refinement
+pip install "raptor-vision[entry] @ git+https://github.com/grayslawson/raptor-vision@v0.4.0"     # adds transformers and torch for OWLv2 in the entry pass
 ```
 
 Each GitHub release also has the wheel attached.
-
-0.4.0 is on `main` and not yet tagged, so the commands above still install v0.3.0.
 
 Python 3.11 or newer.
 
@@ -64,7 +62,7 @@ The shared pieces both products use (Frigate client, version gate, schema check,
 
 ## Frigate writer: 0.4 additions
 
-0.4.0 (on `main`, not yet tagged) extends the writer. All of it goes through the same plan, diff, approval, backup and read-back path:
+0.4.0 extends the writer. All of it goes through the same plan, diff, approval, backup and read-back path:
 
 - `Removal(kind, camera, name)` deletes a zone or mask, but only one the writer created. Foreign and locked items are never removed.
 - `SettingChange(camera, path, values)` merges allowlisted settings (object filters, review, stationary, audio, record, detect, ffmpeg). Hand-set keys are refused. Needs the `[yaml]` extra.

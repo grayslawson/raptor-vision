@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.4.0 (not tagged yet)
+## 0.4.0 (2026-12-01)
 
 - Shared pieces for the products (see docs/shared-api.md): `FrigateClient.latest/recording_snapshot/events/profiles/active_profile/zone_states`,
   public version gate (`minor_of`, `is_supported`), `heat` (event heat helpers), `schema.validate_fragment` (extra `[validate]`),
