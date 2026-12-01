@@ -2,17 +2,6 @@
 
 ## Unreleased
 
-- `mapstore`: public `MapStore.get(camera, kind, map_id)`, `list(camera, kind=None)` (newest first, records only) and `delete(camera, kind, map_id)`.
-
-- `ProfileSettingChange`: the track override is `path=("objects",), values={"track": [...]}` (the old `("objects","track")` path could not hold a list).
-
-- Frigate writer: read-back of `SettingChange`/`ProfileSettingChange` compares nested dicts as a subset, so Frigate's default-filled
-  nested nodes (for example `record.alerts`) no longer fail the check and roll back.
-
-- Frigate writer: `ProfileSettingChange` (settings inside a profile); `SettingChange` also takes `record`, `detect` (width, height, fps) and `ffmpeg` (hwaccel_args).
-- CI job `frigate-live` runs `tests/test_frigate_live.py` against a disposable Frigate 0.18.3 (CPU detector, synthetic video, config in `tests/frigate_ci/`).
-- `SettingChange` rollback deletes a node the YAML never had (e.g. `review.alerts`) instead of leaving `alerts: {}` behind.
-
 ## 0.4.0 (not tagged yet)
 
 - Shared pieces for the products (see docs/shared-api.md): `FrigateClient.latest/recording_snapshot/events/profiles/active_profile/zone_states`,
@@ -25,6 +14,13 @@
   per-preset zones), `Writer(validate_schema=True)`. Extras `[validate]` (jsonschema) and `[yaml]` (PyYAML).
   Research result: Profiles are global and cannot carry per-preset zone sets (docs/frigate-writer.md).
 - Docs: the three losing Round 10 drawing designs and a shared frame-source interface are marked dropped.
+- `mapstore`: public `MapStore.get(camera, kind, map_id)`, `list(camera, kind=None)` (newest first, records only) and `delete(camera, kind, map_id)`.
+- `ProfileSettingChange`: the track override is `path=("objects",), values={"track": [...]}` (the old `("objects","track")` path could not hold a list).
+- Frigate writer: read-back of `SettingChange`/`ProfileSettingChange` compares nested dicts as a subset, so Frigate's default-filled
+  nested nodes (for example `record.alerts`) no longer fail the check and roll back.
+- Frigate writer: `ProfileSettingChange` (settings inside a profile); `SettingChange` also takes `record`, `detect` (width, height, fps) and `ffmpeg` (hwaccel_args).
+- CI job `frigate-live` runs `tests/test_frigate_live.py` against a disposable Frigate 0.18.3 (CPU detector, synthetic video, config in `tests/frigate_ci/`).
+- `SettingChange` rollback deletes a node the YAML never had (e.g. `review.alerts`) instead of leaving `alerts: {}` behind.
 
 ## 0.3.0 (2026-11-30)
 

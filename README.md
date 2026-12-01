@@ -20,6 +20,8 @@ pip install "raptor-vision[entry] @ git+https://github.com/grayslawson/raptor-vi
 
 Each GitHub release also has the wheel attached.
 
+0.4.0 is on `main` and not yet tagged, so the commands above still install v0.3.0.
+
 Python 3.11 or newer.
 
 ## The contract in short
@@ -59,6 +61,18 @@ It checks the Frigate version (0.18 gets zones and masks; 0.17 gets zones only),
 back, and can roll back. Privacy masks always need `approved_by`. Only one writer per Frigate: Kestrel when present, else
 Osprey. Details in [docs/frigate-writer.md](docs/frigate-writer.md).
 The shared pieces both products use (Frigate client, version gate, schema check, event heat, map store) are listed in [docs/shared-api.md](docs/shared-api.md).
+
+## Frigate writer: 0.4 additions
+
+0.4.0 (on `main`, not yet tagged) extends the writer. All of it goes through the same plan, diff, approval, backup and read-back path:
+
+- `Removal(kind, camera, name)` deletes a zone or mask, but only one the writer created. Foreign and locked items are never removed.
+- `SettingChange(camera, path, values)` merges allowlisted settings (object filters, review, stationary, audio, record, detect, ffmpeg). Hand-set keys are refused. Needs the `[yaml]` extra.
+- `ProfileChange` defines a Frigate profile with its zone overrides, and `Writer.activate_profile(name or None)` switches the global profile.
+- `Writer.select_zones(camera, on=..., off=...)` switches runtime zone sets, for example one set per PTZ preset. Profiles cannot carry these, so this is the path to use for per-preset zones.
+- `Writer(..., validate_schema=True)` checks every fragment against Frigate's own config schema (extra `[validate]`).
+
+Details and limits are in [docs/frigate-writer.md](docs/frigate-writer.md); the functions are listed in [docs/shared-api.md](docs/shared-api.md).
 
 ## Public API and stability
 
