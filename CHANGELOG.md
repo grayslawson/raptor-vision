@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.1 (2026-12-18)
+
 - Providers: a refused key (401/403, e.g. a blocked or revoked LiteLLM key) now backs off per model for 1 h, doubling to a
   day, instead of being retried on every call.
 
