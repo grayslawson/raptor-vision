@@ -402,3 +402,30 @@ def test_readback_waits_for_frigate_to_apply_asynchronously(stub: Any, tmp_path:
     w = Writer(c, allow_write=True)
     res = w.apply(w.plan([zone()]), backup_dir=tmp_path)
     assert res.ok and "rv_drive" in st.cfg["cameras"]["front"]["zones"]
+
+
+def test_non_dict_existing_item_handled_in_plan(stub: Any) -> None:
+    st, c = stub
+    st.cfg["cameras"]["front"]["zones"]["rv_drive"] = "legacy-string"
+    plan = Writer(c).plan([zone()])
+    assert "~ zone front/rv_drive" in plan.diff
+
+
+def test_frigate_client_rejects_oversized_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib.request
+
+    class HugeResp:
+        def __enter__(self) -> HugeResp:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            pass
+
+        def read(self, n: int = -1) -> bytes:
+            assert n == frigate._MAX_RESPONSE_BYTES + 1
+            return b"x" * (frigate._MAX_RESPONSE_BYTES + 1)
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=None: HugeResp())
+    c = FrigateClient("http://127.0.0.1:9")
+    with pytest.raises(FrigateError, match="response too large"):
+        c.get("/api/config")

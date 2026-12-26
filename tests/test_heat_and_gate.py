@@ -29,6 +29,10 @@ def test_heat_grid_scales_and_decays() -> None:
     old = heat.heat_grid([(0.1, 0.1, 0.0), (0.9, 0.9, 86400.0)], 2, 2, now=86400.0, half_life_days=1)
     assert old[1][1] == 1.0 and old[0][0] == 0.5
     assert heat.heat_grid([], 2, 2) == [[0.0, 0.0], [0.0, 0.0]]
+    neg = heat.heat_grid([(-0.2, -0.5, 0.0)], 4, 2)
+    assert neg[0][0] == 1.0 and sum(v for row in neg for v in row) == 1.0
+    assert heat.cell_heat([], 0.5, 0.5) == 0.0
+    assert heat.cell_heat([[]], 0.5, 0.5) == 0.0
     with pytest.raises(ValueError):
         heat.heat_grid([], 0, 1)
 

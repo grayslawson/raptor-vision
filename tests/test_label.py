@@ -151,3 +151,47 @@ def test_parse_regions_honours_label_subset() -> None:
     out = parse_regions(CHAT_REGIONS, "chat:x", labels=("sky", "driveway"))
     assert {r.label for r in out} == {"sky", "driveway"}
     assert isinstance(out[0], Region)
+
+
+def test_wide_and_tall_tiles_upscale_short_side_to_floor(stub: Any) -> None:
+    import base64
+    import io
+
+    from PIL import Image
+
+    from raptor_vision.label import MIN_TILE_W, shrink
+
+    # Wide frame (1024x256) split into (1, 1) -> tile is 1024x256 (width >= 512, height < 512)
+    buf = io.BytesIO()
+    Image.new("RGB", (1024, 256), (120, 120, 120)).save(buf, "JPEG")
+    wide_jpeg = buf.getvalue()
+    assert shrink(wide_jpeg, 1024) == wide_jpeg
+    from raptor_vision.types import Frame
+
+    wide = Frame(wide_jpeg, 1024, 256, "day", 0.0)
+    s: Stub = stub(lambda req: (200, choice("sky", 0.9)))
+    Labeller(TASK, provider(s), grid=(1, 1), rules_floor=False).label(wide)
+    data_uri = s.calls[0]["state"][1]["image_url"]["url"]
+    sent_jpeg = base64.b64decode(data_uri.split(",", 1)[1])
+    with Image.open(io.BytesIO(sent_jpeg)) as img:
+        assert min(img.size) >= MIN_TILE_W
+        assert img.size == (2048, 512)
+
+    # Tall frame (256x1024) split into (1, 1) -> tile is 256x1024
+    buf = io.BytesIO()
+    Image.new("RGB", (256, 1024), (120, 120, 120)).save(buf, "JPEG")
+    tall = Frame(buf.getvalue(), 256, 1024, "day", 0.0)
+    s2: Stub = stub(lambda req: (200, choice("sky", 0.9)))
+    Labeller(TASK, provider(s2), grid=(1, 1), rules_floor=False).label(tall)
+    data_uri2 = s2.calls[0]["state"][1]["image_url"]["url"]
+    sent_jpeg2 = base64.b64decode(data_uri2.split(",", 1)[1])
+    with Image.open(io.BytesIO(sent_jpeg2)) as img:
+        assert min(img.size) >= MIN_TILE_W
+        assert img.size == (512, 2048)
+
+    # shrink() resizes oversized frames cleanly
+    buf = io.BytesIO()
+    Image.new("RGB", (1400, 700), (10, 20, 30)).save(buf, "JPEG")
+    shrunk = shrink(buf.getvalue(), 1024)
+    with Image.open(io.BytesIO(shrunk)) as img:
+        assert max(img.size) == 1024

@@ -158,3 +158,34 @@ def test_parse_task() -> None:
                          "threshold": 0.4, "fallback": [{"model": "m2", "threshold": 0.3}, {"model": "m3"}]})
     assert (t.mode, t.send_frames, t.min_confidence, t.threshold) == ("both", True, 0.5, 0.4)
     assert t.fallback == (("m2", 0.3), ("m3", None))
+
+
+def test_key_failure_does_not_burn_budget() -> None:
+    p = build_provider("p", parse_provider("p", {"kind": "decisions", "base_url": "http://127.0.0.1:9",
+                                                 "api_key_file": "/nope/missing-key", "max_calls_per_hour": 1}))
+    with pytest.raises(ProviderError, match="key file unreadable"):
+        _ask(p, "m")
+    assert p.budget.calls_today == 0
+    assert p.budget.left == 1
+
+
+def test_oversized_response_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib.request
+
+    from raptor_vision import providers
+
+    class HugeResp:
+        def __enter__(self) -> HugeResp:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            pass
+
+        def read(self, n: int = -1) -> bytes:
+            assert n == providers._MAX_RESPONSE_BYTES + 1
+            return b"x" * (providers._MAX_RESPONSE_BYTES + 1)
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=None: HugeResp())
+    p = build_provider("p", parse_provider("p", {"kind": "decisions", "base_url": "http://127.0.0.1:9"}))
+    with pytest.raises(ProviderError, match="response too large"):
+        _ask(p, "m")

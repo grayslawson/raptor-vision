@@ -90,3 +90,42 @@ def test_map_store_get_list_delete(tmp_path: Path) -> None:
         st.list("../x")
     with pytest.raises(ValueError):
         st.delete("cam", "..", 1)
+
+
+def test_map_store_atomic_write_and_list_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    from raptor_vision import mapstore
+
+    st = MapStore(tmp_path, keep=2)
+    rec = st.put("cam", "day", {"n": 1}, {"a.jpg": b"data"})
+    d = tmp_path / "cam" / "day" / str(rec["id"])
+    assert sorted(p.name for p in d.iterdir()) == ["a.jpg", "map.json"]
+
+    # If os.replace fails, temp file is cleaned up and original file is intact
+    def boom(src: object, dst: object) -> None:
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(os, "replace", boom)
+    with pytest.raises(OSError, match="replace failed"):
+        mapstore._write(d / "a.jpg", b"corrupt")
+    assert (d / "a.jpg").read_bytes() == b"data"
+    assert sorted(p.name for p in d.iterdir()) == ["a.jpg", "map.json"]
+
+    # list() acquires self._lock
+    entered = []
+
+    class TrackingLock:
+        def __init__(self, real: object) -> None:
+            self._real = real
+
+        def __enter__(self) -> object:
+            entered.append(True)
+            return self._real.__enter__()  # type: ignore[attr-defined]
+
+        def __exit__(self, *args: object) -> object:
+            return self._real.__exit__(*args)  # type: ignore[attr-defined]
+
+    st._lock = TrackingLock(st._lock)  # type: ignore[assignment]
+    assert len(st.list("cam")) == 1
+    assert entered == [True]
