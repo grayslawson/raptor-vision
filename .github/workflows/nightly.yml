@@ -132,28 +132,28 @@ jobs:
           if ! git rev-parse "refs/tags/${TAG}" >/dev/null 2>&1; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git tag -a "$TAG" "$GITHUB_SHA" -m "raptor-vision nightly ${VERSION} (${SHORT_SHA})"
+            git tag -a "$TAG" "$GITHUB_SHA" -m "raptor-optics nightly ${VERSION} (${SHORT_SHA})"
             git push origin "$TAG"
           fi
           cat > "$RUNNER_TEMP/notes.md" <<EOF
           Automated nightly build from \`main\` at \`${SHORT_SHA}\`.
 
           - **PEP 440 version:** \`${VERSION}\`
-          - **Install from git tag:** \`pip install "raptor-vision @ git+https://github.com/${GITHUB_REPOSITORY}@${TAG}"\`
+          - **Install from git tag:** \`pip install "raptor-optics @ git+https://github.com/${GITHUB_REPOSITORY}@${TAG}"\`
 
           Nightly builds are **unreleased snapshots**, are never published to production PyPI, and never move \`latest\`.
           EOF
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --title "raptor-vision Nightly ${VERSION}" \
+              --title "raptor-optics Nightly ${VERSION}" \
               --notes-file "$RUNNER_TEMP/notes.md" \
               --prerelease \
               --latest=false
           else
             gh release create "$TAG" dist/* \
               --repo "$GITHUB_REPOSITORY" \
-              --title "raptor-vision Nightly ${VERSION}" \
+              --title "raptor-optics Nightly ${VERSION}" \
               --notes-file "$RUNNER_TEMP/notes.md" \
               --verify-tag \
               --prerelease \

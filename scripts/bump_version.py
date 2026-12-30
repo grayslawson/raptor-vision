@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified PEP 440 version calculation and synchronization for raptor-vision.
+"""Unified PEP 440 version calculation and synchronization for raptor-optics.
 
 ``pyproject.toml`` (``[project].version``) is the single source of truth. This
 script computes the next release or nightly version (strictly PEP 440 ordered)
@@ -46,7 +46,7 @@ BADGE_VERSION_RE = re.compile(
     r"(version-)(\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?(?:\.dev\d+)?)(-)"
 )
 GIT_REF_RE = re.compile(
-    r"(raptor-vision@v)(\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?(?:\.dev\d+)?)\b"
+    r"((?:raptor-optics|raptor-vision)@v)(\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?(?:\.dev\d+)?)\b"
 )
 
 _PRE_ORDER = {"a": 1, "b": 2, "rc": 3, None: 4}
@@ -333,7 +333,7 @@ def apply_version(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="raptor-vision version calculation and sync tool")
+    parser = argparse.ArgumentParser(description="raptor-optics version calculation and sync tool")
     parser.add_argument(
         "--root",
         type=Path,

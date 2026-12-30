@@ -27,7 +27,7 @@ from typing import Any, Literal
 
 SUPPORTED_VERSIONS = ("0.18", "0.17")  # current stable + previous; anything else is refused
 NAMED_MASKS_FROM = (0, 18)  # before this, masks were bare coordinate lists: zones only
-DEFAULT_PREFIX = "rv_"  # items we create carry this id prefix; everything else is "not ours"
+DEFAULT_PREFIX = "rv_"  # preserved for backward compatibility with existing Frigate configs; everything else is "not ours"
 SETTLE = 10.0  # seconds a read-back may wait: Frigate applies /api/config/set asynchronously (about 2 s on 0.17)
 _NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _CAM = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
@@ -225,7 +225,7 @@ class SettingChange:
     (only hwaccel_args). Detect size, fps and ffmpeg arguments are saved and applied in memory, but the camera's ffmpeg
     process only picks them up when Frigate restarts it; the writer never restarts Frigate.
     Keys the YAML on disk already sets by hand are refused ("user-set, never modified").
-    Needs PyYAML (``raptor-vision[yaml]``) to read the raw config."""
+    Needs PyYAML (``raptor-optics[yaml]``) to read the raw config."""
 
     camera: str
     path: tuple[str, ...]
@@ -650,7 +650,7 @@ class _Ctx:
         try:
             import yaml
         except ImportError:
-            self.fail(tag, 'reading the raw config needs PyYAML: pip install "raptor-vision[yaml]"')
+            self.fail(tag, 'reading the raw config needs PyYAML: pip install "raptor-optics[yaml]"')
             return None
         try:
             node = _walk(yaml.safe_load(self.raw), path)

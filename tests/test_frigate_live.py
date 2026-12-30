@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from raptor_vision.frigate import Change, FrigateClient, ProfileChange, ProfileSettingChange, Removal, SettingChange, Writer, WriteRefused
+from raptor_optics.frigate import Change, FrigateClient, ProfileChange, ProfileSettingChange, Removal, SettingChange, Writer, WriteRefused
 
 URL = os.environ.get("RV_FRIGATE_URL")
 CAM = os.environ.get("RV_FRIGATE_CAMERA", "cam")

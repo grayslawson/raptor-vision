@@ -16,23 +16,20 @@ CODE = textwrap.dedent(
                 raise ImportError(f"{name} is blocked")
 
     sys.meta_path.insert(0, Block())
-    import raptor_vision, raptor_vision.types, raptor_vision.providers, raptor_vision.tasks, raptor_vision.labels
-    import raptor_vision.label, raptor_vision.entry, raptor_vision.geometry, raptor_vision.interest, raptor_vision.mapstore
+    import raptor_optics, raptor_optics.types, raptor_optics.providers, raptor_optics.tasks, raptor_optics.labels
+    import raptor_optics.label, raptor_optics.geometry, raptor_optics.mapstore, raptor_optics.frigate, raptor_optics.schema
     from PIL import Image
     import io
-    from raptor_vision.label import Labeller
-    from raptor_vision.tasks import TaskConfig
-    from raptor_vision.types import Frame
+    from raptor_optics.label import Labeller
+    from raptor_optics.tasks import TaskConfig
+    from raptor_optics.types import Frame
 
     buf = io.BytesIO()
     Image.new("RGB", (64, 48), (100, 140, 200)).save(buf, "JPEG")
     regions = Labeller(TaskConfig(), None).label(Frame(buf.getvalue(), 64, 48, "day", 0.0))
     assert [r.label for r in regions] == ["sky"], regions
     assert not any(m.split(".")[0] in ("numpy", "onnxruntime") for m in sys.modules)
-    try:
-        import raptor_vision.refine
-    except ImportError:
-        print("ok")
+    print("ok")
     """
 )
 

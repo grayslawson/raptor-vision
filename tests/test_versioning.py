@@ -102,20 +102,20 @@ def test_apply_version_sync_and_dry_run(tmp_path: Path) -> None:
     (tmp_path / "docs").mkdir()
     pyproject = tmp_path / "pyproject.toml"
     pyproject.write_text(
-        '[project]\nname = "raptor-vision"\nversion = "0.4.1"\n\n[tool.demo]\nversion = "9.9.9"\n',
+        '[project]\nname = "raptor-optics"\nversion = "0.4.1"\n\n[tool.demo]\nversion = "9.9.9"\n',
         encoding="utf-8",
     )
     readme = tmp_path / "README.md"
     readme.write_text(
         '![Release](https://img.shields.io/badge/version-0.4.1-1d4ed8?style=flat-square)\n'
-        'pip install "raptor-vision @ git+https://github.com/grayslawson/raptor-vision@v0.4.1"\n'
-        'pip install "raptor-vision[yaml] @ git+https://github.com/grayslawson/raptor-vision@v0.4.0"\n'
+        'pip install "raptor-optics @ git+https://github.com/grayslawson/raptor-vision@v0.4.1"\n'
+        'pip install "raptor-optics[yaml] @ git+https://github.com/grayslawson/raptor-vision@v0.4.0"\n'
         '- **Refused-key backoff (0.4.1):** unchanged historical note.\n',
         encoding="utf-8",
     )
     guide = tmp_path / "docs" / "install.md"
     guide.write_text(
-        'Install: pip install "raptor-vision @ git+https://github.com/grayslawson/raptor-vision@v0.4.1"\n',
+        'Install: pip install "raptor-optics@v0.4.1"\n',
         encoding="utf-8",
     )
 
@@ -132,7 +132,7 @@ def test_apply_version_sync_and_dry_run(tmp_path: Path) -> None:
     assert "raptor-vision@v0.4.2" in readme_after
     assert "raptor-vision@v0.4.0" in readme_after
     assert "(0.4.1)" in readme_after
-    assert "raptor-vision@v0.4.2" in guide.read_text(encoding="utf-8")
+    assert "raptor-optics@v0.4.2" in guide.read_text(encoding="utf-8")
 
     # --pyproject-only leaves README and docs untouched (used by nightly builds)
     nightly_changed = bump.apply_version(tmp_path, "0.4.3.dev20261230", pyproject_only=True)

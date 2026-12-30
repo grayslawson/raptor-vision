@@ -36,6 +36,23 @@ class ProviderError(Exception):
     pass
 
 
+class ProviderAuthError(ProviderError):
+    """Raised on HTTP 401 or 403 responses from a provider."""
+
+    def __init__(self, status_code: int) -> None:
+        self.status_code = status_code
+        super().__init__(f"http {status_code}")
+
+
+class ProviderCooldownError(ProviderError):
+    """Raised when a model call is skipped because the model is cooling down."""
+
+    def __init__(self, reason: str, retry_after: float) -> None:
+        self.reason = reason
+        self.retry_after = max(0.0, float(retry_after))
+        super().__init__(f"cooling down ({reason}, retry in {self.retry_after:.0f}s)")
+
+
 @dataclass(frozen=True)
 class ModelReply:
     data: dict[str, Any]
@@ -278,13 +295,22 @@ class _Base:
         # Per-model cooldown, so a capped or rate-limited route is not called again on every check:
         # a cap or budget answer waits for the next UTC day, other 429/5xx back off 60 s doubling to 1 h,
         # and a refused key (401/403, e.g. blocked or revoked) backs off 1 h doubling to a day.
-        self._cool: dict[str, tuple[float, float]] = {}  # model -> (until, last backoff seconds)
+        self._cool: dict[str, tuple[float, float, str]] = {}  # model -> (until, last backoff seconds, reason)
         self._cool_lock = threading.Lock()
 
-    def _cooling(self, model: str) -> bool:
+    def _cooling_info(self, model: str) -> tuple[str, float] | None:
         with self._cool_lock:
-            until = self._cool.get(model, (0.0, 0.0))[0]
-        return self._clock() < until
+            entry = self._cool.get(model)
+        if entry is None:
+            return None
+        until, _last, reason = entry
+        remaining = until - self._clock()
+        if remaining <= 0:
+            return None
+        return reason, remaining
+
+    def _cooling(self, model: str) -> bool:
+        return self._cooling_info(model) is not None
 
     def _note(self, model: str, status: int | None, text: str) -> None:
         now = self._clock()
@@ -294,15 +320,15 @@ class _Base:
                 return
             capped = status == 402 or any(m in text.lower() for m in _CAP_MARKERS)
             if capped and status in (400, 402, 403, 429):
-                self._cool[model] = (now - now % 86400 + 86400, 0.0)
+                self._cool[model] = (now - now % 86400 + 86400, 0.0, "daily_cap")
             elif status in (401, 403):
-                last = self._cool.get(model, (0.0, 0.0))[1]
+                last = self._cool.get(model, (0.0, 0.0, ""))[1]
                 wait = min(86400.0, max(3600.0, last * 2))
-                self._cool[model] = (now + wait, wait)
+                self._cool[model] = (now + wait, wait, "auth_refused")
             elif status == 429 or status >= 500:
-                last = self._cool.get(model, (0.0, 0.0))[1]
+                last = self._cool.get(model, (0.0, 0.0, ""))[1]
                 wait = min(3600.0, last * 2 if last else 60.0)
-                self._cool[model] = (now + wait, wait)
+                self._cool[model] = (now + wait, wait, "rate_limit" if status == 429 else "server_error")
 
     def _key(self) -> str | None:
         try:
@@ -316,8 +342,9 @@ class _Base:
 
     def _post(self, body: dict[str, Any]) -> tuple[dict[str, Any], float]:
         model = str(body.get("model", ""))
-        if self._cooling(model):
-            raise ProviderError("cooling down")
+        cool = self._cooling_info(model)
+        if cool is not None:
+            raise ProviderCooldownError(cool[0], cool[1])
         if not self.budget.allow():
             raise ProviderError("budget")
         headers = {"Content-Type": "application/json", **self.cfg.headers}
@@ -339,6 +366,8 @@ class _Base:
             except Exception:
                 text = ""
             self._note(model, exc.code, text)
+            if exc.code in (401, 403):
+                raise ProviderAuthError(exc.code) from None
             raise ProviderError(f"http {exc.code}") from None
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             raise ProviderError(f"network: {type(exc).__name__}") from None
@@ -367,7 +396,7 @@ class ChatProvider(_Base):
         }
         if self.cfg.json_schema and schema is not None:
             body["response_format"] = {
-                "type": "json_schema", "json_schema": {"name": "raptor_vision", "strict": True, "schema": schema},
+                "type": "json_schema", "json_schema": {"name": "raptor_optics", "strict": True, "schema": schema},
             }
         else:
             body["response_format"] = {"type": "json_object"}

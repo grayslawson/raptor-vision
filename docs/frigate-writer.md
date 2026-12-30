@@ -1,6 +1,6 @@
 # The Frigate writer
 
-`raptor_vision.frigate` changes Frigate zones and masks safely. Kestrel uses it when it is installed. An Osprey-only
+`raptor_optics.frigate` changes Frigate zones and masks safely. Kestrel uses it when it is installed. An Osprey-only
 install uses it to write the PTZ camera's zones after the owner approves them in the console. Nobody copies or pastes
 config.
 
@@ -76,7 +76,7 @@ Paths written: `cameras.<cam>.zones.<id>`, `cameras.<cam>.motion.mask.<id>`, `ca
 - **`SettingChange(camera, path, values)`** merges keys into one setting node. Allowed paths only: `objects.filters.<label>`,
   `review.alerts`, `review.detections`, `detect.stationary`, `audio`, `audio.filters.<label>`. A key the YAML on disk sets by hand is
   refused ("user-set, never modified"); keys that only exist as Frigate defaults can be set. Rollback deletes the keys again,
-  so Frigate's default returns. Frigate may keep an empty parent node (for example `review: alerts: {}`) in the YAML afterwards; it is harmless and means the same as the default. Needs PyYAML (`raptor-vision[yaml]`) to read the raw YAML. List order
+  so Frigate's default returns. Frigate may keep an empty parent node (for example `review: alerts: {}`) in the YAML afterwards; it is harmless and means the same as the default. Needs PyYAML (`raptor-optics[yaml]`) to read the raw YAML. List order
   does not count as a change for `labels`, `required_zones`, `listen`.
 - Also allowed: `record` (any keys), `detect` (only `width`, `height`, `fps`) and `ffmpeg` (only `hwaccel_args`). Frigate saves these
   and applies them in memory, but the ffmpeg process only picks up size, fps and hwaccel after a restart; the writer never restarts Frigate.
@@ -84,7 +84,7 @@ Paths written: `cameras.<cam>.zones.<id>`, `cameras.<cam>.motion.mask.<id>`, `ca
   plus `notifications` and `objects` with the single key `track` (a list; no `ffmpeg`). The profile must exist or be defined by a `ProfileChange` in the same plan.
   Rollback deletes the keys, or the camera's whole entry of a profile the plan created.
 - **`Writer(validate_schema=True)`** checks every fragment against Frigate's own schema and refuses the plan with Frigate's
-  message. Needs `raptor-vision[validate]`.
+  message. Needs `raptor-optics[validate]`.
 
 ### What Frigate 0.18 Profiles can carry (read from the 0.18.0 source and docs)
 

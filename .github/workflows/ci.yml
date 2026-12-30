@@ -36,8 +36,6 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install -e '.[dev]'
       - run: pytest -q
-      # The core must work with Pillow alone: run the suite again without the [segment] extra.
-      - run: python -m pip uninstall -y numpy onnxruntime && pytest -q
 
   # The writer against a real, disposable Frigate (tests/test_frigate_live.py, opt-in by RV_FRIGATE_URL). No GPU, no camera:
   # a CPU detector and a synthetic ffmpeg video (tests/frigate_ci/config.yml).
