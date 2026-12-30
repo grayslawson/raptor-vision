@@ -1,11 +1,11 @@
-<h1 align="center">raptor-vision</h1>
+<h1 align="center">raptor-optics</h1>
 
 <p align="center">
   Scene understanding and a guarded Frigate config writer shared by Kestrel and Osprey.
 </p>
 
 <p align="center">
-  <a href="https://github.com/grayslawson/raptor-vision/releases"><img alt="Release" src="https://img.shields.io/badge/version-0.4.1-1d4ed8?style=flat-square"></a>
+  <a href="https://github.com/grayslawson/raptor-vision/releases"><img alt="Release" src="https://img.shields.io/badge/version-0.5.0-1d4ed8?style=flat-square"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square">
   <img alt="Core deps: Pillow" src="https://img.shields.io/badge/core-Pillow%20only-2f6f54?style=flat-square">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2f6f54?style=flat-square"></a>
@@ -21,7 +21,7 @@
 
 ---
 
-Give `raptor-vision` a camera frame and a model and it returns normalized labelled polygons (driveway, door, sky, street, and so on). It never moves a camera. Its only NVR write path is `raptor_vision.frigate.Writer`, which stays read-only until you explicitly pass `allow_write=True`.
+Give `raptor-optics` a camera frame and a model and it returns normalized labelled polygons (driveway, door, sky, street, and so on). It never moves a camera. Its only NVR write path is `raptor_optics.frigate.Writer`, which stays read-only until you explicitly pass `allow_write=True`.
 
 Used by [Kestrel](https://github.com/grayslawson/kestrel) (zone and mask proposals) and [Osprey](https://github.com/grayslawson/osprey) (Assist and Survey for PTZ cameras). Both products run independently.
 
@@ -38,52 +38,28 @@ flowchart LR
 
 ## Install
 
-> [!NOTE]
-> `raptor-vision` is not published to PyPI under this code. The PyPI package named `raptor-vision` is an unrelated project. Install from a GitHub release tag or wheel instead.
-
 ```sh
-pip install "raptor-vision @ git+https://github.com/grayslawson/raptor-vision@v0.4.1"          # core (Pillow only)
-pip install "raptor-vision[segment] @ git+https://github.com/grayslawson/raptor-vision@v0.4.1" # numpy + onnxruntime
-pip install "raptor-vision[validate] @ git+https://github.com/grayslawson/raptor-vision@v0.4.1" # jsonschema
-pip install "raptor-vision[yaml] @ git+https://github.com/grayslawson/raptor-vision@v0.4.1"    # PyYAML (SettingChange)
-pip install "raptor-vision[entry] @ git+https://github.com/grayslawson/raptor-vision@v0.4.1"   # transformers + torch (OWLv2)
+pip install raptor-optics            # core (Pillow only)
+pip install "raptor-optics[validate]" # jsonschema
+pip install "raptor-optics[yaml]"     # PyYAML (SettingChange)
 ```
 
-Requires Python 3.11+. Ships `py.typed`; common names (`Frame`, `Region`, `Labeller`, `ProviderConfig`, `TaskConfig`, `Writer`, and more) import lazily from the package root.
-
-## CLI (`python -m raptor_vision`)
-
-The stdlib CLI inspects the environment, labels local images, and previews dry-run Frigate plans without writing anything.
-
-| Command | Purpose |
-| --- | --- |
-| `python -m raptor_vision doctor [--json]` | Report Python, `raptor-vision`, Pillow, and optional extras (`segment`, `validate`, `yaml`, `entry`) availability. |
-| `python -m raptor_vision label <image> [options]` | Label a local image with `rules` (default), `chat`, or `decisions`. Supports `--kind day\|night`, `--labels`, `--grid COLSxROWS`, `--coords auto\|permille\|pixels`, `--cache-dir DIR`, `--strict`, `--no-merge`, `--no-rules-floor`, and `--json`. |
-| `python -m raptor_vision plan --frigate-url URL --changes FILE --dry-run` | Build a read-only Frigate change plan from a JSON array of changes (`zone`, `motion_mask`, `object_mask`, `removal`, `setting`, `profile`, `profile_setting`). Supports `--token-file`, `--prefix`, `--validate-schema`, and `--json`. Never writes. |
-
-```sh
-python -m raptor_vision doctor --json
-python -m raptor_vision label frame.jpg --provider-kind rules --json
-python -m raptor_vision label frame.jpg --provider-kind chat --base-url https://api.example/v1 --model my-model --cache-dir .rv-cache --json
-python -m raptor_vision plan --frigate-url http://frigate:5000 --changes changes.json --validate-schema --dry-run
-```
+Requires Python 3.11+. Ships `py.typed`; common names (`Frame`, `Region`, `Labeller`, `ProviderConfig`, `ProviderError`, `ProviderAuthError`, `ProviderCooldownError`, `TaskConfig`, `Writer`, and more) import lazily from the package root.
 
 ## Labelling and caching
 
 - **Whole-frame chat labelling (default):** a chat provider draws normalized polygons across the full frame. `TaskConfig.fallback` tries backup models in order on failure or empty output; `Labeller(..., vote=("a", "b", "c"))` takes a per-pixel majority of 2 or 3 models.
 - **Native-resolution tile cropping:** when using a tile `grid` or `decisions` provider, tiles are cropped at native image resolution. Only crops whose shorter side is below `MIN_TILE_W` (512 px) are upscaled with bicubic resampling so deciders do not reject small crops.
-- **Opt-in response caching:** pass `cache=True`, a `ResponseCache` instance, or `cache_dir=...` (CLI `--cache-dir`) to cache model replies keyed by model, JPEG bytes, labels, context, and mode/kind. Off by default.
-- **Refused-key backoff (0.4.1):** HTTP 401/403 replies back off per model for 1 hour, doubling up to 24 hours, instead of retrying every call.
+- **Opt-in response caching:** pass `cache=True`, a `ResponseCache` instance, or `cache_dir=...` to cache model replies keyed by model, JPEG bytes, labels, context, and mode/kind. Off by default.
+- **Typed refusal and cooldown errors:** HTTP 401/403 replies raise `ProviderAuthError(status_code)` (a `ProviderError` subclass) and back off per model for 1 hour, doubling up to 24 hours. Calls skipped during cooldown raise `ProviderCooldownError(reason, retry_after)`.
 - **Resilient defaults:** `label()` never raises on a model failure unless `strict=True`; it returns whatever the rules floor found.
-- **Entry pass (`raptor_vision.entry`):** `propose_entries()` finds candidate doors and gates with `extra["needs_confirmation"]`; `match_confirmed()` re-locates confirmed crops; `protect()` returns the keep-out area masks must not cover.
-- **Optional `[segment]`:** `OnnxSegmenter` and `raptor_vision.refine` snap polygons to image edges.
 
 ## Guarded Frigate writer
 
-`raptor_vision.frigate` is stdlib-only for zone and mask writes and stays read-only until `allow_write=True`. Every change goes through plan, diff, approval, backup, read-back verification, and rollback.
+`raptor_optics.frigate` is stdlib-only for zone and mask writes and stays read-only until `allow_write=True`. Every change goes through plan, diff, approval, backup, read-back verification, and rollback.
 
 ```python
-from raptor_vision.frigate import Change, FrigateClient, Writer
+from raptor_optics.frigate import Change, FrigateClient, Writer
 
 client = FrigateClient("http://frigate:5000", token_file="/run/secrets/frigate")
 writer = Writer(client, allow_write=True, validate_schema=True)
@@ -112,9 +88,9 @@ Safety invariants: refuses locked or hand-made items, refuses stale plans if con
 
 - `Frame(jpeg, width, height, kind, ts, key="")`: `kind` is `"day"` or `"night"`; `key` is opaque to the library.
 - `Region(label, polygon, confidence, source, refined, note, extra)`: polygon coordinates normalized to `0..1`.
-- `raptor_vision.labels`: 17-label vocabulary (`wall_eaves` aliases `building`).
-- `ProviderConfig` and `TaskConfig`: plain config dataclasses; `interest()` scores regions `0..1`; `MapStore` keeps atomic JSON metadata plus named files per camera and kind.
-- Shared helpers: `FrigateClient.latest/recording_snapshot/events/profiles/active_profile/zone_states`, version gate (`minor_of`, `is_supported`), `heat`, `schema.validate_fragment`, and `mapstore.safe_name`.
+- `raptor_optics.labels`: 17-label vocabulary (`wall_eaves` aliases `building`).
+- `ProviderConfig` and `TaskConfig`: plain config dataclasses; `MapStore` keeps atomic JSON metadata plus named files per camera and kind.
+- Shared helpers: `FrigateClient.latest/recording_snapshot/events/profiles/active_profile/zone_states`, version gate (`minor_of`, `is_supported`), `schema.validate_fragment`, and `mapstore.safe_name`.
 
 </details>
 
@@ -142,7 +118,6 @@ regions = Labeller(task, provider).label(frame)
 
 - Leave segmenter refinement off for strong chat models; it produced no gain.
 - Majority voting across three models scored `0.603` mIoU vs `0.577` single-model, within noise on 24 frames at 3x call cost.
-- Run `raptor_vision.entry` for doors; do not expect the labeller to draw them.
 
 </details>
 
@@ -152,7 +127,7 @@ regions = Labeller(task, provider).label(frame)
 | --- | --- |
 | [`osprey`](https://github.com/grayslawson/osprey) | PTZ controller, RTSP/ONVIF server, browser console, and optional Assist/Survey process |
 | [`pyunifiwire`](https://github.com/grayslawson/osprey/tree/main/pyunifiwire) | Zero-dependency UniFi camera wire-protocol library |
-| [`raptor-vision`](https://github.com/grayslawson/raptor-vision) | Scene-understanding library and guarded Frigate config writer |
+| [`raptor-optics`](https://github.com/grayslawson/raptor-vision) | Scene-understanding library and guarded Frigate config writer |
 | [`kestrel`](https://github.com/grayslawson/kestrel) | AI auto-configuration sidecar for Frigate zones, masks, profiles, and event analysis |
 | [`osprey-ha-apps`](https://github.com/grayslawson/osprey-ha-apps) | Home Assistant app repository for Osprey |
 | [`homebrew-osprey`](https://github.com/grayslawson/homebrew-osprey) | Homebrew tap for the `osprey` diagnostics CLI |

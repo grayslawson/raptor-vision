@@ -5,8 +5,7 @@ name: release
 #
 # PyPI Trusted Publishing (OIDC) is off until the repository variable
 # PUBLISH_PYPI is set to `true` and a GitHub environment `pypi` is configured
-# (see docs/versioning.md). Note that the PyPI name `raptor-vision` belongs to
-# an unrelated project.
+# for `raptor-optics` (see docs/versioning.md).
 on:
   push:
     tags:
@@ -74,10 +73,10 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  pypi:
+  publish:
     name: Publish to PyPI
     needs: [build]
-    if: vars.PUBLISH_PYPI == 'true' && github.event_name != 'pull_request'
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_PYPI == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -96,9 +95,9 @@ jobs:
 
   github-release:
     name: Create GitHub Release
-    # Runs when pypi succeeded or was skipped (PUBLISH_PYPI unset), never after a failure.
+    # Runs when publish succeeded or was skipped (PUBLISH_PYPI unset), never after a failure.
     if: ${{ !cancelled() && !failure() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
-    needs: [build, pypi]
+    needs: [build, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -129,7 +128,7 @@ jobs:
           set -euo pipefail
           gh release create "$TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "raptor-vision $TAG" \
+            --title "raptor-optics $TAG" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --verify-tag \
             ${PRERELEASE:+--prerelease --latest=false}

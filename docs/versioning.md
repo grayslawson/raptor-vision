@@ -1,18 +1,20 @@
 # Versioning and Release Train
 
-`raptor-vision`, Osprey, and Kestrel share a single PEP 440 + Conventional
-Commits versioning standard, automated Release PRs, and a daily nightly train.
+`raptor-optics` (repository `grayslawson/raptor-vision`), Osprey, and Kestrel
+share a single PEP 440 + Conventional Commits versioning standard, automated
+Release PRs, and a daily nightly train.
 
 ## Single source of truth
 
 - `pyproject.toml` (`[project].version`) holds the release version (e.g.
-  `0.4.1` or `0.5.0b1`).
-- `src/raptor_vision/__init__.py` reads `__version__` via
-  `importlib.metadata.version("raptor-vision")` and falls back to
+  `0.5.0` or `0.5.0b1`).
+- `src/raptor_optics/__init__.py` reads `__version__` via
+  `importlib.metadata.version("raptor-optics")` and falls back to
   `"0+vendored"` when copied directly into a consumer tree.
 - `scripts/bump_version.py` computes the next release or nightly version and
   atomically updates `pyproject.toml`, the `README.md` version badge, and
-  `raptor-vision@v<old>` install links in `README.md` and `docs/**/*.md`.
+  `raptor-optics@v<old>` / `raptor-vision@v<old>` install links in `README.md`
+  and `docs/**/*.md`.
 
 ## Version scheme
 
@@ -47,10 +49,10 @@ before appending `.devYYYYMMDD`, guaranteeing strict PEP 440 ordering:
 
 ## Nightly schedule across the linked repos
 
-`raptor-vision` runs first so downstream repositories can pick up its latest
+`raptor-optics` runs first so downstream repositories can pick up its latest
 state in order:
 
-1. **`raptor-vision`** — `03:05 UTC` (`nightly-YYYYMMDD` wheel/sdist pre-release)
+1. **`raptor-optics`** — `03:05 UTC` (`nightly-YYYYMMDD` wheel/sdist pre-release)
 2. **`osprey`** — `03:17 UTC` (container, wheel/sdist, HA add-on nightly image, `nightly-YYYYMMDD`)
 3. **`kestrel`** — `03:37 UTC` (container, wheel/sdist with built UI, `nightly-YYYYMMDD`)
 4. **`osprey-ha-apps`** — `05:23 UTC` (or immediate `repository_dispatch`)
@@ -60,11 +62,12 @@ state in order:
 
 PyPI publishing in `release.yml` is disabled by default.
 
-> [!WARNING]
-> The package name `raptor-vision` on PyPI belongs to an unrelated project.
-> Do **not** set `PUBLISH_PYPI=true` unless publishing under a distinct PyPI
-> package name configured with Trusted Publishing for this repository's
-> `.github/workflows/release.yml` and GitHub environment `pypi`.
+> [!NOTE]
+> The package was renamed from `raptor-vision` to `raptor-optics` in `0.5.0`
+> (the former name on PyPI belongs to an unrelated project). Only set
+> `PUBLISH_PYPI=true` once Trusted Publishing is configured on PyPI for
+> `raptor-optics` against this repository's `.github/workflows/release.yml` and
+> GitHub environment `pypi`.
 
 | Name | Type | Effect |
 | --- | --- | --- |
@@ -73,8 +76,8 @@ PyPI publishing in `release.yml` is disabled by default.
 ## Downstream sync notes
 
 - **`kestrel`:** pinned by git tag in Kestrel's `pyproject.toml`
-  (`raptor-vision[...] @ git+https://github.com/grayslawson/raptor-vision@vX.Y.Z`).
-  Update that pin when adopting a new `raptor-vision` release tag.
+  (`raptor-optics[...] @ git+https://github.com/grayslawson/raptor-vision@vX.Y.Z`).
+  Update that pin when adopting a new `raptor-optics` release tag.
 - **`osprey`:** vendored under `src/osprey/third_party/raptor_vision/` with
   `VERSION` and `COMMIT` marker files. Refresh with Osprey's
   `scripts/sync-raptor-vision.sh <tag-or-sha>`, which reads

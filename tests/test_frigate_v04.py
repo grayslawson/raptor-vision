@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from raptor_vision.frigate import Change, FrigateError, ProfileChange, ProfileSettingChange, Removal, SettingChange, Writer, WriteRefused
+from raptor_optics.frigate import Change, FrigateError, ProfileChange, ProfileSettingChange, Removal, SettingChange, Writer, WriteRefused
 
 from .test_frigate import SQUARE, no_settle, stub, writes, zone  # noqa: F401  (fixtures)
 
@@ -321,7 +321,7 @@ def test_frigate_client_wraps_http_exception(monkeypatch: pytest.MonkeyPatch) ->
     import http.client
     import urllib.request
 
-    from raptor_vision.frigate import FrigateClient
+    from raptor_optics.frigate import FrigateClient
 
     def boom(req: object, timeout: object = None) -> Any:
         raise http.client.BadStatusLine("bad")

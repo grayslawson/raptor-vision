@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
+
+- Packaging: renamed the distribution and Python package from `raptor-vision` / `raptor_vision` to `raptor-optics` /
+  `raptor_optics` because `raptor-vision` is already taken by an unrelated project on PyPI. `DEFAULT_PREFIX = "rv_"` in
+  `raptor_optics.frigate` is preserved unchanged for backward compatibility with existing Frigate configs.
+- Providers: added typed `ProviderAuthError(status_code)` (raised on HTTP 401/403, preserving `str(exc) == f"http {status_code}"`)
+  and `ProviderCooldownError(reason, retry_after)` (raised when a model is skipped during cooldown, preserving `"cooling down"` in
+  `str(exc)`). Both subclass `ProviderError` and are lazily exported from `raptor_optics`.
+- Breaking: trimmed single-consumer and zero-consumer modules down to the 10 shared core modules:
+  - Removed Kestrel-only `segment`, `refine`, `entry`, and `owl` (moving to Kestrel) and the `[segment]` / `[entry]` extras.
+  - Removed Osprey-only `interest` and `heat` (moving to Osprey) and the root `interest` export.
+  - Removed unused `cli`, `__main__`, and `telemetry` modules.
+  - Removed unused `numpy` and `onnxruntime` dev dependencies.
 
 ## 0.4.1 (2026-12-18)
 

@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from PIL import Image, ImageDraw
 
-from raptor_vision.types import Frame
+from raptor_optics.types import Frame
 
 W, H = 640, 360
 SKY_Y = 0.30

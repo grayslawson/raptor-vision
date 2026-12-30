@@ -126,7 +126,7 @@ jobs:
             echo ""
             echo '```sh'
             echo "git fetch origin main"
-            echo "git tag -a v${NEXT_VERSION} origin/main -m \"raptor-vision v${NEXT_VERSION}\""
+            echo "git tag -a v${NEXT_VERSION} origin/main -m \"raptor-optics v${NEXT_VERSION}\""
             echo "git push origin v${NEXT_VERSION}"
             echo '```'
           } > "$RUNNER_TEMP/pr-body.md"

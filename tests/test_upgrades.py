@@ -5,25 +5,21 @@ from __future__ import annotations
 
 import base64
 import io
-import json
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 from PIL import Image
 
-from raptor_vision import cli
-from raptor_vision import label as label_mod
-from raptor_vision.frigate import Change, FrigateClient, Writer, WriteRefused
-from raptor_vision.label import Labeller
-from raptor_vision.providers import ModelReply, ResponseCache, build_provider, parse_provider
-from raptor_vision.tasks import TaskConfig, parse_task
-from raptor_vision.types import Frame
+from raptor_optics import label as label_mod
+from raptor_optics.frigate import Change, FrigateClient, Writer, WriteRefused
+from raptor_optics.label import Labeller
+from raptor_optics.providers import ModelReply, ResponseCache, build_provider, parse_provider
+from raptor_optics.tasks import TaskConfig, parse_task
+from raptor_optics.types import Frame
 
 from .conftest import CHAT_REGIONS, Stub, chat, choice, frame, rect
-from .test_frigate import SQUARE, no_settle, writes  # noqa: F401
+from .test_frigate import SQUARE, no_settle  # noqa: F401
 from .test_frigate import stub as frigate_stub  # noqa: F401
 
 
@@ -260,92 +256,3 @@ def test_zone_states_validates_camera_and_guards_non_dict(monkeypatch: pytest.Mo
     for bad_cfg in ({}, {"cameras": None}, {"cameras": []}, {"cameras": {"front": "oops"}}, {"cameras": {"front": {"zones": []}}}):
         monkeypatch.setattr(c, "config", lambda cfg=bad_cfg: cfg)
         assert c.zone_states("front") == {}
-
-
-# ------------------------------------------------------------------ 5. float32 normalization in segment.py
-def test_segment_uses_float32_constants() -> None:
-    np = pytest.importorskip("numpy")
-    from raptor_vision import segment
-
-    assert segment._MEAN.dtype == np.float32
-    assert segment._STD.dtype == np.float32
-    assert segment._SCALE.dtype == np.float32
-
-
-# ------------------------------------------------------------------ 6. Stdlib CLI
-def test_cli_doctor(capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["doctor", "--json"]) == 0
-    data = json.loads(capsys.readouterr().out)
-    assert data["ok"] is True and data["core"]["pillow"]["available"] is True
-    assert set(data["extras"]) >= {"segment", "validate", "yaml", "entry"}
-
-    assert cli.main(["doctor"]) == 0
-    out = capsys.readouterr().out
-    assert "core.pillow: ok" in out
-
-
-def test_cli_label_rules_and_chat(tmp_path: Path, stub: Any, capsys: pytest.CaptureFixture[str]) -> None:
-    img_path = tmp_path / "sky.png"
-    Image.new("RGB", (128, 96), (100, 140, 200)).save(img_path, "PNG")
-
-    assert cli.main(["label", str(img_path), "--json"]) == 0
-    regions = json.loads(capsys.readouterr().out)
-    assert regions and regions[0]["label"] == "sky" and regions[0]["source"] == "rules"
-
-    s: Stub = stub(lambda req: (200, chat(CHAT_REGIONS)))
-    cache_dir = tmp_path / "cache"
-    args = [
-        "label", str(img_path),
-        "--provider-kind", "chat",
-        "--base-url", s.url,
-        "--model", "m1",
-        "--min-confidence", "0.3",
-        "--labels", "sky,driveway",
-        "--cache-dir", str(cache_dir),
-        "--json",
-    ]
-    assert cli.main(args) == 0
-    out1 = json.loads(capsys.readouterr().out)
-    assert [r["label"] for r in out1] == ["sky", "driveway"]
-    assert len(s.calls) == 1
-
-    # Second run hits disk cache
-    assert cli.main(args) == 0
-    assert len(json.loads(capsys.readouterr().out)) == 2
-    assert len(s.calls) == 1
-
-    # Error cases
-    assert cli.main(["label", str(tmp_path / "missing.jpg")]) == 2
-    assert cli.main(["label", str(img_path), "--provider-kind", "chat"]) == 2
-    assert cli.main(["label", str(img_path), "--grid", "bad"]) == 2
-
-
-def test_cli_plan_dry_run(frigate_stub: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    st, c = frigate_stub
-    changes_file = tmp_path / "changes.json"
-    changes_file.write_text(
-        json.dumps([
-            {"type": "zone", "camera": "front", "name": "rv_drive", "coordinates": [list(p) for p in SQUARE], "objects": ["car"]}
-        ]),
-        encoding="utf-8",
-    )
-    assert cli.main(["plan", "--frigate-url", c.base, "--changes", str(changes_file), "--dry-run", "--json"]) == 0
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["dry_run"] is True and "+ zone front/rv_drive" in payload["diff"]
-    assert writes(st) == []
-
-    # Invalid/missing file
-    assert cli.main(["plan", "--frigate-url", c.base, "--changes", str(tmp_path / "none.json"), "--dry-run"]) == 2
-
-
-def test_python_m_raptor_vision_doctor() -> None:
-    done = subprocess.run(
-        [sys.executable, "-m", "raptor_vision", "doctor", "--json"],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        env={"PYTHONPATH": str(Path(__file__).resolve().parent.parent / "src")},
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr
-    assert json.loads(done.stdout)["ok"] is True

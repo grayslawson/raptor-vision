@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from raptor_vision import frigate
-from raptor_vision.frigate import Change, FrigateClient, FrigateError, Writer, WriteRefused
+from raptor_optics import frigate
+from raptor_optics.frigate import Change, FrigateClient, FrigateError, Writer, WriteRefused
 
 SQUARE = ((0.1, 0.1), (0.5, 0.1), (0.5, 0.5), (0.1, 0.5))
 
@@ -232,7 +232,7 @@ def test_apply_backup_readback_and_rollback(stub: Any, tmp_path: Path) -> None:
     backup = Path(res.backup_path)
     assert json.loads(backup.read_text()) == before  # raw config as it was
     # handle round-trips through JSON (Kestrel stores it)
-    from raptor_vision.frigate import RollbackHandle
+    from raptor_optics.frigate import RollbackHandle
 
     assert w.rollback(RollbackHandle.from_json(res.handle.to_json()))
     assert st.cfg == before
@@ -344,7 +344,7 @@ def test_non_admin_can_plan_but_not_apply(stub: Any, tmp_path: Path) -> None:
 
 
 def test_handle_file_written_and_rollback_is_readonly_gated(stub: Any, tmp_path: Path) -> None:
-    from raptor_vision.frigate import RollbackHandle
+    from raptor_optics.frigate import RollbackHandle
 
     st, c = stub
     w = Writer(c, allow_write=True)

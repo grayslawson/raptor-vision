@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from raptor_vision import geometry as g
+from raptor_optics import geometry as g
 
 
 def mask(h: int, w: int, *boxes: tuple[int, int, int, int], hole: tuple[int, int, int, int] | None = None) -> list[list[bool]]:

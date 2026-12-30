@@ -6,8 +6,16 @@ from typing import Any
 
 import pytest
 
-from raptor_vision.providers import Budget, ChatProvider, ProviderError, build_provider, parse_provider
-from raptor_vision.tasks import TaskConfig, parse_task
+from raptor_optics.providers import (
+    Budget,
+    ChatProvider,
+    ProviderAuthError,
+    ProviderCooldownError,
+    ProviderError,
+    build_provider,
+    parse_provider,
+)
+from raptor_optics.tasks import TaskConfig, parse_task
 
 from .conftest import Stub, chat
 
@@ -93,7 +101,7 @@ def test_extra_body_and_chat_request_shape(stub: Any) -> None:
     assert reply.data == {"ok": True} and reply.tokens_in == 10 and reply.model == "stub"
     req = s.calls[0]
     assert req["provider"] == {"data_collection": "deny"} and req["temperature"] == 0
-    assert req["response_format"]["json_schema"]["name"] == "raptor_vision"
+    assert req["response_format"]["json_schema"]["name"] == "raptor_optics"
     assert req["messages"][1]["content"][1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
 
 
@@ -172,7 +180,7 @@ def test_key_failure_does_not_burn_budget() -> None:
 def test_oversized_response_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     import urllib.request
 
-    from raptor_vision import providers
+    from raptor_optics import providers
 
     class HugeResp:
         def __enter__(self) -> HugeResp:
@@ -214,7 +222,7 @@ def test_http_exception_and_non_finite_usage_handled(monkeypatch: pytest.MonkeyP
     with pytest.raises(ProviderError, match="network: IncompleteRead"):
         _ask(p, "m")
 
-    from raptor_vision.providers import _int_or_none, _num
+    from raptor_optics.providers import _int_or_none, _num
 
     assert _num(float("nan")) is None and _num(float("inf")) is None and _num(1.5) == 1.5
     assert _int_or_none(float("nan")) is None and _int_or_none(float("inf")) is None and _int_or_none(12) == 12
@@ -224,3 +232,83 @@ def test_http_exception_and_non_finite_usage_handled(monkeypatch: pytest.MonkeyP
 def test_parse_task_rejects_non_list_fallback(bad_fb: Any) -> None:
     with pytest.raises(ValueError, match="fallback must be a list"):
         parse_task("t", {"mode": "model", "provider": "p", "model": "m", "fallback": bad_fb})
+
+
+@pytest.mark.parametrize("status_code", [401, 403])
+def test_auth_error_raised_on_401_and_403(stub: Any, status_code: int) -> None:
+    s: Stub = stub(lambda req: (status_code, {"error": {"message": "forbidden"}}))
+    now = [1_800_000_000.0]
+    p = _provider(s.url, now)
+    with pytest.raises(ProviderAuthError) as exc_info:
+        _ask(p, "m")
+    exc = exc_info.value
+    assert isinstance(exc, ProviderError)
+    assert exc.status_code == status_code
+    assert str(exc) == f"http {status_code}"
+
+    # Subsequent call within cooldown raises ProviderCooldownError
+    now[0] += 600.0
+    with pytest.raises(ProviderCooldownError) as cool_info:
+        _ask(p, "m")
+    cool = cool_info.value
+    assert isinstance(cool, ProviderError)
+    assert cool.reason == "auth_refused"
+    assert cool.retry_after == pytest.approx(3000.0)
+    assert "cooling down" in str(cool)
+
+
+def test_cooldown_error_reasons_and_retry_after(stub: Any) -> None:
+    # daily_cap via 429 cap marker
+    s_cap: Stub = stub(lambda req: (429, {"error": {"message": "No deployments available"}}))
+    now = [1_800_000_000.0 + 3600]
+    p_cap = _provider(s_cap.url, now)
+    with pytest.raises(ProviderError):
+        _ask(p_cap, "m")
+    with pytest.raises(ProviderCooldownError) as cap_info:
+        _ask(p_cap, "m")
+    assert cap_info.value.reason == "daily_cap"
+    assert cap_info.value.retry_after == pytest.approx(86400.0 - (now[0] % 86400.0))
+    assert "cooling down" in str(cap_info.value)
+
+    # daily_cap via 403 still raises ProviderAuthError on the HTTP response itself
+    s_403_cap: Stub = stub(lambda req: (403, {"error": {"message": "quota exceeded"}}))
+    p_403 = _provider(s_403_cap.url, now)
+    with pytest.raises(ProviderAuthError) as auth_info:
+        _ask(p_403, "m")
+    assert auth_info.value.status_code == 403
+    assert str(auth_info.value) == "http 403"
+    with pytest.raises(ProviderCooldownError) as cap_403_info:
+        _ask(p_403, "m")
+    assert cap_403_info.value.reason == "daily_cap"
+    assert cap_403_info.value.retry_after > 0
+
+    # rate_limit (429) and server_error (502)
+    s_rl: Stub = stub(lambda req: (429, {"error": {"message": "slow down"}}))
+    now_rl = [1_800_000_000.0]
+    p_rl = _provider(s_rl.url, now_rl)
+    with pytest.raises(ProviderError, match="http 429"):
+        _ask(p_rl, "m")
+    now_rl[0] += 15.0
+    with pytest.raises(ProviderCooldownError) as rl_info:
+        _ask(p_rl, "m")
+    assert rl_info.value.reason == "rate_limit"
+    assert rl_info.value.retry_after == pytest.approx(45.0)
+    assert "cooling down" in str(rl_info.value)
+
+    s_502: Stub = stub(lambda req: (502, {"error": {"message": "bad gateway"}}))
+    now_502 = [1_800_000_000.0]
+    p_502 = _provider(s_502.url, now_502)
+    with pytest.raises(ProviderError, match="http 502"):
+        _ask(p_502, "m")
+    with pytest.raises(ProviderCooldownError) as srv_info:
+        _ask(p_502, "m")
+    assert srv_info.value.reason == "server_error"
+    assert srv_info.value.retry_after == pytest.approx(60.0)
+    assert "cooling down" in str(srv_info.value)
+
+
+def test_cooldown_error_clamps_negative_retry_after() -> None:
+    exc = ProviderCooldownError("rate_limit", -5.0)
+    assert exc.reason == "rate_limit"
+    assert exc.retry_after == 0.0
+    assert "cooling down" in str(exc)

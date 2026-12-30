@@ -5,36 +5,8 @@ from typing import Any
 
 import pytest
 
-from raptor_vision import frigate, heat
-from raptor_vision.frigate import FrigateClient, is_supported, minor_of
-
-
-def ev(x: float, y: float, w: float = 0.1, h: float = 0.1, start: Any = 100.0) -> dict[str, Any]:
-    return {"start_time": start, "data": {"box": [x, y, w, h]}}
-
-
-def test_event_center_and_points() -> None:
-    assert heat.event_center(ev(0.2, 0.4)) == pytest.approx((0.25, 0.45))
-    for bad in ({}, {"data": {"box": [1, 2]}}, {"data": {"box": [0.9, 0.9, 0.5, 0.5]}}, {"data": {"box": [True, 0, 0, 0]}},
-                {"data": {"box": [float("nan"), 0, 0, 0]}}):
-        assert heat.event_center(bad) is None
-    pts = heat.event_points([ev(0, 0, start=5), ev(0, 0, start=50), ev(0, 0, start="x"), ev(2, 2)], after=10)
-    assert pts == [(0.05, 0.05, 50.0)]
-
-
-def test_heat_grid_scales_and_decays() -> None:
-    pts = [(0.05, 0.05, 0.0), (0.05, 0.05, 0.0), (0.95, 0.95, 0.0)]
-    g = heat.heat_grid(pts, 4, 2)
-    assert g[0][0] == 1.0 and g[1][3] == 0.5 and heat.cell_heat(g, 0.9, 0.9) == 0.5 and heat.cell_heat(g, 1.0, 1.0) == 0.5
-    old = heat.heat_grid([(0.1, 0.1, 0.0), (0.9, 0.9, 86400.0)], 2, 2, now=86400.0, half_life_days=1)
-    assert old[1][1] == 1.0 and old[0][0] == 0.5
-    assert heat.heat_grid([], 2, 2) == [[0.0, 0.0], [0.0, 0.0]]
-    neg = heat.heat_grid([(-0.2, -0.5, 0.0)], 4, 2)
-    assert neg[0][0] == 1.0 and sum(v for row in neg for v in row) == 1.0
-    assert heat.cell_heat([], 0.5, 0.5) == 0.0
-    assert heat.cell_heat([[]], 0.5, 0.5) == 0.0
-    with pytest.raises(ValueError):
-        heat.heat_grid([], 0, 1)
+from raptor_optics import frigate
+from raptor_optics.frigate import FrigateClient, is_supported, minor_of
 
 
 def test_version_gate_is_public() -> None:
@@ -66,7 +38,7 @@ def test_client_read_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_validate_fragment_walks_the_schema() -> None:
     pytest.importorskip("jsonschema")
-    from raptor_vision.schema import validate_fragment
+    from raptor_optics.schema import validate_fragment
 
     zone = {"type": "object", "properties": {"coordinates": {"type": "string"}, "inertia": {"type": "integer"}}}
     cam = {"type": "object", "properties": {"zones": {"type": "object", "additionalProperties": {"$ref": "#/$defs/Zone"}}}}
@@ -91,16 +63,3 @@ def test_validate_fragment_walks_the_schema() -> None:
     # Circular $ref must terminate cleanly instead of looping forever
     cyclic = {"$defs": {"A": {"$ref": "#/$defs/B"}, "B": {"$ref": "#/$defs/A"}}, "$ref": "#/$defs/A"}
     assert "not in this Frigate's schema" in validate_fragment(cyclic, ("x",), {})[0]
-
-
-def test_heat_guards_non_finite_and_future_timestamps() -> None:
-    pts = heat.event_points([ev(0, 0, start=float("nan")), ev(0, 0, start=float("inf")), ev(0, 0, start=10.0)])
-    assert pts == [(0.05, 0.05, 10.0)]
-    g = heat.heat_grid(
-        [(float("nan"), 0.5, 0.0), (0.1, 0.1, 1e12), (0.9, 0.9, 0.0)],
-        2, 2, now=100.0, half_life_days=1,
-    )
-    assert g[0][0] == 1.0 and 0.0 < g[1][1] <= 1.0
-    assert heat.cell_heat(g, float("nan"), 0.5) == 0.0
-    with pytest.raises(ValueError, match="half_life_days"):
-        heat.heat_grid([], 2, 2, now=100.0, half_life_days=-1)

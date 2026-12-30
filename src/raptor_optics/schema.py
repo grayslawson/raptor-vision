@@ -1,4 +1,4 @@
-"""Validate a config fragment against Frigate's own schema (``FrigateClient.schema()``). Needs ``raptor-vision[validate]``.
+"""Validate a config fragment against Frigate's own schema (``FrigateClient.schema()``). Needs ``raptor-optics[validate]``.
 
 ``validate_fragment(schema, ("cameras", "front", "zones", "rv_a"), {...})`` walks the schema down the path (following
 ``$ref``, ``anyOf`` and ``additionalProperties``), then checks the value. Returns human-readable errors, empty when fine.
@@ -52,7 +52,7 @@ def validate_fragment(schema: dict[str, Any], path: Sequence[str], value: Any) -
     try:
         from jsonschema import Draft202012Validator
     except ImportError as exc:
-        raise ImportError('schema validation needs the extra: pip install "raptor-vision[validate]"') from exc
+        raise ImportError('schema validation needs the extra: pip install "raptor-optics[validate]"') from exc
     defs = schema.get("$defs", {})
     node: dict[str, Any] | None = schema
     for key in path:

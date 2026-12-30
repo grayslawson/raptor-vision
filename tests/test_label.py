@@ -6,10 +6,10 @@ from typing import Any
 
 import pytest
 
-from raptor_vision.label import DEFAULT_LABELS, Labeller, parse_regions
-from raptor_vision.providers import ProviderError, build_provider, parse_provider
-from raptor_vision.tasks import TaskConfig
-from raptor_vision.types import Region
+from raptor_optics.label import DEFAULT_LABELS, Labeller, parse_regions
+from raptor_optics.providers import ProviderError, build_provider, parse_provider
+from raptor_optics.tasks import TaskConfig
+from raptor_optics.types import Region
 
 from .conftest import CHAT_REGIONS, Stub, chat, choice, frame, rect
 
@@ -167,14 +167,14 @@ def test_wide_and_tall_tiles_upscale_short_side_to_floor(stub: Any) -> None:
 
     from PIL import Image
 
-    from raptor_vision.label import MIN_TILE_W, shrink
+    from raptor_optics.label import MIN_TILE_W, shrink
 
     # Wide frame (1024x256) split into (1, 1) -> tile is 1024x256 (width >= 512, height < 512)
     buf = io.BytesIO()
     Image.new("RGB", (1024, 256), (120, 120, 120)).save(buf, "JPEG")
     wide_jpeg = buf.getvalue()
     assert shrink(wide_jpeg, 1024) == wide_jpeg
-    from raptor_vision.types import Frame
+    from raptor_optics.types import Frame
 
     wide = Frame(wide_jpeg, 1024, 256, "day", 0.0)
     s: Stub = stub(lambda req: (200, choice("sky", 0.9)))
