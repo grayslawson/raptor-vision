@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/grayslawson/raptor-vision/releases"><img alt="Release" src="https://img.shields.io/badge/version-0.4.1-1d4ed8?style=flat-square"></a>
+  <a href="https://github.com/grayslawson/raptor-vision/releases"><img alt="Release" src="https://img.shields.io/badge/version-0.5.0-1d4ed8?style=flat-square"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square">
   <img alt="Core deps: Pillow" src="https://img.shields.io/badge/core-Pillow%20only-2f6f54?style=flat-square">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2f6f54?style=flat-square"></a>
@@ -42,11 +42,11 @@ flowchart LR
 > `raptor-vision` is not published to PyPI under this code. The PyPI package named `raptor-vision` is an unrelated project. Install from a GitHub release tag or wheel instead.
 
 ```sh
-pip install "raptor-vision @ git+https://github.com/grayslawson/raptor-vision@v0.4.1"          # core (Pillow only)
-pip install "raptor-vision[segment] @ git+https://github.com/grayslawson/raptor-vision@v0.4.1" # numpy + onnxruntime
-pip install "raptor-vision[validate] @ git+https://github.com/grayslawson/raptor-vision@v0.4.1" # jsonschema
-pip install "raptor-vision[yaml] @ git+https://github.com/grayslawson/raptor-vision@v0.4.1"    # PyYAML (SettingChange)
-pip install "raptor-vision[entry] @ git+https://github.com/grayslawson/raptor-vision@v0.4.1"   # transformers + torch (OWLv2)
+pip install "raptor-vision @ git+https://github.com/grayslawson/raptor-vision@v0.5.0"          # core (Pillow only)
+pip install "raptor-vision[segment] @ git+https://github.com/grayslawson/raptor-vision@v0.5.0" # numpy + onnxruntime
+pip install "raptor-vision[validate] @ git+https://github.com/grayslawson/raptor-vision@v0.5.0" # jsonschema
+pip install "raptor-vision[yaml] @ git+https://github.com/grayslawson/raptor-vision@v0.5.0"    # PyYAML (SettingChange)
+pip install "raptor-vision[entry] @ git+https://github.com/grayslawson/raptor-vision@v0.5.0"   # transformers + torch (OWLv2)
 ```
 
 Requires Python 3.11+. Ships `py.typed`; common names (`Frame`, `Region`, `Labeller`, `ProviderConfig`, `TaskConfig`, `Writer`, and more) import lazily from the package root.

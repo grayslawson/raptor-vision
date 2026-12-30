@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## [0.5.0] - 2026-12-30
+
+### Features
+- **release:** Add PEP 440 versioning, Release PR, PR-title lint, and nightly train ([#28](https://github.com/grayslawson/raptor-vision/pull/28))
+
+### Fixes
+- Harden tile scaling, provider budget/size caps, atomic MapStore, and Frigate/heat guards
+
+Full list of changes: [v0.4.1...v0.5.0](https://github.com/grayslawson/raptor-vision/compare/v0.4.1...v0.5.0)
 
 ## 0.4.1 (2026-12-18)
 
