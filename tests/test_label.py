@@ -146,6 +146,14 @@ def test_parse_regions_drops_bad_entries() -> None:
     with pytest.raises(ValueError):
         parse_regions({}, "chat:x")
 
+    sneaky = {"regions": [
+        {"label": "sky", "polygon": rect(0, 0, 1, 0.3), "confidence": float("nan")},
+        {"label": "sky", "polygon": ["00", "10", "11"], "confidence": 0.9},
+        {"label": "sky", "polygon": [[0, 0], [float("nan"), 0], [1, 0.3]], "confidence": 0.9},
+        {"label": "sky", "polygon": [[False, 0], [True, 0], [1, 0.3]], "confidence": 0.9},
+    ]}
+    assert parse_regions(sneaky, "chat:x") == []
+
 
 def test_parse_regions_honours_label_subset() -> None:
     out = parse_regions(CHAT_REGIONS, "chat:x", labels=("sky", "driveway"))

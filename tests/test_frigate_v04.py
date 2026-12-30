@@ -293,3 +293,39 @@ def test_nested_setting_read_back_tolerates_frigate_defaults(stub: Any, tmp_path
     with pytest.raises(WriteRefused, match="nothing to change"):
         w.plan([SettingChange("front", ("record",), want)])  # already covered: a no-op, not a diff
     assert res.ok
+
+
+def test_setting_rollback_verifies_deleted_empty_node(stub: Any, tmp_path: Path) -> None:
+    pytest.importorskip("yaml")
+    st, c = stub
+    st.raw_text = json.dumps({"cameras": {"front": {}}})
+    st.cfg["cameras"]["front"].pop("review", None)
+    w = Writer(c, allow_write=True)
+    plan = w.plan([SettingChange("front", ("review", "alerts"), {"required_zones": ["rv_drive"]})])
+    assert plan.undo_expect[0].fields == {}
+    res = w.apply(plan, backup_dir=tmp_path)
+    assert w.rollback(res.handle)  # live inverse API deletes node (None); must not falsely trigger save fallback
+    assert not any(r[0] == "POST" for r in writes(st))
+
+
+def test_empty_prefix_does_not_claim_foreign_items(stub: Any) -> None:
+    _, c = stub
+    w = Writer(c, allow_write=True, prefix="")
+    with pytest.raises(WriteRefused, match="not created by us"):
+        w.plan([zone("mine")])
+    with pytest.raises(WriteRefused, match="not ours"):
+        w.select_zones("front", off=["mine"])
+
+
+def test_frigate_client_wraps_http_exception(monkeypatch: pytest.MonkeyPatch) -> None:
+    import http.client
+    import urllib.request
+
+    from raptor_vision.frigate import FrigateClient
+
+    def boom(req: object, timeout: object = None) -> Any:
+        raise http.client.BadStatusLine("bad")
+
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    with pytest.raises(FrigateError, match="network: BadStatusLine"):
+        FrigateClient("http://127.0.0.1:9").get("/api/version")

@@ -12,6 +12,7 @@ The pass proposes boxes for a person to confirm once; confirmed crops are then r
 from __future__ import annotations
 
 import io
+import math
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -52,12 +53,11 @@ def parse_entries(data: dict[str, Any], x0: float, x1: float, source: str) -> li
     for e in raw:
         box = e.get("box") if isinstance(e, dict) else None
         conf = e.get("confidence", 0.5) if isinstance(e, dict) else None
-        if not isinstance(box, list) or len(box) != 4 or isinstance(conf, bool) or not isinstance(conf, (int, float)):
+        if (not isinstance(box, list) or len(box) != 4 or isinstance(conf, bool) or not isinstance(conf, (int, float))
+                or not math.isfinite(conf)
+                or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in box)):
             continue
-        try:
-            a, b, c, d = (clamp(float(v) / 1000) for v in box)
-        except (TypeError, ValueError):
-            continue
+        a, b, c, d = (clamp(float(v) / 1000) for v in box)
         if c <= a or d <= b:
             continue
         kind = str(e.get("kind", "door"))

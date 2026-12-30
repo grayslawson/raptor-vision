@@ -10,23 +10,42 @@ from collections.abc import Sequence
 from typing import Any
 
 
-def _resolve(defs: dict[str, Any], node: dict[str, Any]) -> dict[str, Any]:
+def _deref(defs: dict[str, Any], node: dict[str, Any]) -> dict[str, Any] | None:
+    seen: set[str] = set()
     while "$ref" in node:
-        node = defs[node["$ref"].rsplit("/", 1)[-1]]
-    if "anyOf" in node:
-        for branch in node["anyOf"]:
-            if branch.get("type") != "null":
-                return _resolve(defs, branch)
+        ref = str(node["$ref"]).rsplit("/", 1)[-1]
+        if ref in seen or ref not in defs or not isinstance(defs[ref], dict):
+            return None
+        seen.add(ref)
+        node = defs[ref]
     return node
 
 
+def _resolve(defs: dict[str, Any], node: dict[str, Any]) -> dict[str, Any] | None:
+    cur = _deref(defs, node)
+    if cur is None:
+        return None
+    if "anyOf" in cur and isinstance(cur["anyOf"], list):
+        candidates = [b for b in cur["anyOf"] if isinstance(b, dict) and b.get("type") != "null"]
+        for branch in candidates:
+            resolved = _resolve(defs, branch)
+            if resolved is not None and ("properties" in resolved or isinstance(resolved.get("additionalProperties"), dict)):
+                return resolved
+        for branch in candidates:
+            if (resolved := _resolve(defs, branch)) is not None:
+                return resolved
+    return cur
+
+
 def _step(defs: dict[str, Any], node: dict[str, Any], key: str) -> dict[str, Any] | None:
-    node = _resolve(defs, node)
-    props = node.get("properties") or {}
-    if key in props:
-        return _resolve(defs, props[key])
-    extra = node.get("additionalProperties")
-    return _resolve(defs, extra) if isinstance(extra, dict) else None
+    cur = _resolve(defs, node)
+    if cur is None:
+        return None
+    props = cur.get("properties") or {}
+    if key in props and isinstance(props[key], dict):
+        return _deref(defs, props[key])
+    extra = cur.get("additionalProperties")
+    return _deref(defs, extra) if isinstance(extra, dict) else None
 
 
 def validate_fragment(schema: dict[str, Any], path: Sequence[str], value: Any) -> list[str]:

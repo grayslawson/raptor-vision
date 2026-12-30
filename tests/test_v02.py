@@ -80,7 +80,7 @@ def rect_poly(*b: float) -> list[tuple[float, float]]:
 def test_vote_mode_asks_every_model_and_survives_one_failure(stub: Any) -> None:
     s: Stub = stub(by_model({"a": SKY, "b": SKY}))
     out = Labeller(TASK, provider(s), vote=("a", "b", "c")).label(frame())
-    assert sorted(c["model"] for c in s.calls) == ["a", "b", "c"] and [r.label for r in out] == ["sky"] and out[0].source == "vote:a+b+c"
+    assert sorted(c["model"] for c in s.calls) == ["a", "b", "c"] and [r.label for r in out] == ["sky"] and out[0].source == "vote:a+b"
     s1: Stub = stub(by_model({"a": SKY}))
     assert Labeller(TASK, provider(s1), vote=("a", "b")).label(frame())[0].source.startswith("chat:")  # one answer: used as is
 
@@ -91,6 +91,11 @@ def test_parse_entries_maps_tile_boxes_to_the_frame() -> None:
                                      {"box": "bad"}, "junk"]}, 0.45, 1.0, "chat:x")
     assert [r.label for r in out] == ["door", "gate"] and out[0].extra["needs_confirmation"] is True and out[0].note == "confirm"
     assert out[0].polygon[0] == pytest.approx((0.45 + 0.1 * 0.55, 0.2)) and out[0].extra["kind"] == "garage"
+    assert parse_entries({"entries": [
+        {"kind": "door", "box": [True, False, 100, 100], "confidence": 0.8},
+        {"kind": "door", "box": [0, 0, float("nan"), 100], "confidence": 0.8},
+        {"kind": "door", "box": [0, 0, 100, 100], "confidence": float("nan")},
+    ]}, 0, 1, "chat:x") == []
     with pytest.raises(ValueError, match="no entries"):
         parse_entries({}, 0, 1, "x")
 

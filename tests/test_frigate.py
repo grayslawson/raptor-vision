@@ -148,6 +148,7 @@ def stub() -> Iterator[tuple[Stub, FrigateClient]]:
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield st, FrigateClient(f"http://127.0.0.1:{srv.server_port}", timeout=3)
     srv.shutdown()
+    srv.server_close()
 
 
 def zone(name: str = "rv_drive", **kw: Any) -> Change:

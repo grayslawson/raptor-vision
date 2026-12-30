@@ -55,7 +55,7 @@ def test_client_read_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(c, "get", get)
     assert c.events("front", 5, after=12.7, label="person") == [{"id": 1}]
-    assert seen[-1][1] == {"cameras": "front", "limit": 5, "after": "13", "before": None, "labels": "person"}
+    assert seen[-1][1] == {"cameras": "front", "limit": 5, "after": "12.7", "before": None, "labels": "person"}
     assert c.latest("front", 480) == b"JPEG" and seen[-1] == ("/api/front/latest.jpg", {"h": 480})
     assert c.recording_snapshot("front", 1.5) == b"JPEG" and seen[-1][0] == "/api/front/recordings/1.500/snapshot.jpg"
     assert c.profiles()["active_profile"] is None and c.active_profile() == "away"
@@ -76,3 +76,31 @@ def test_validate_fragment_walks_the_schema() -> None:
     assert validate_fragment(schema, path, {"coordinates": "0,0,1,0,1,1", "inertia": 3}) == []
     assert "not of type 'integer'" in validate_fragment(schema, path, {"inertia": "x"})[0]
     assert "not in this Frigate's schema" in validate_fragment(schema, ("cameras", "front", "nope", "x"), {})[0]
+
+    # Multi-branch anyOf at leaf (e.g. Frigate hwaccel_args: string | list[str] | None) must keep all branches
+    hw_schema = {
+        "type": "object",
+        "properties": {
+            "hwaccel_args": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}, {"type": "null"}]}
+        },
+    }
+    assert validate_fragment(hw_schema, ("hwaccel_args",), "preset-vaapi") == []
+    assert validate_fragment(hw_schema, ("hwaccel_args",), ["-hwaccel", "vaapi"]) == []
+    assert validate_fragment(hw_schema, ("hwaccel_args",), None) == []
+
+    # Circular $ref must terminate cleanly instead of looping forever
+    cyclic = {"$defs": {"A": {"$ref": "#/$defs/B"}, "B": {"$ref": "#/$defs/A"}}, "$ref": "#/$defs/A"}
+    assert "not in this Frigate's schema" in validate_fragment(cyclic, ("x",), {})[0]
+
+
+def test_heat_guards_non_finite_and_future_timestamps() -> None:
+    pts = heat.event_points([ev(0, 0, start=float("nan")), ev(0, 0, start=float("inf")), ev(0, 0, start=10.0)])
+    assert pts == [(0.05, 0.05, 10.0)]
+    g = heat.heat_grid(
+        [(float("nan"), 0.5, 0.0), (0.1, 0.1, 1e12), (0.9, 0.9, 0.0)],
+        2, 2, now=100.0, half_life_days=1,
+    )
+    assert g[0][0] == 1.0 and 0.0 < g[1][1] <= 1.0
+    assert heat.cell_heat(g, float("nan"), 0.5) == 0.0
+    with pytest.raises(ValueError, match="half_life_days"):
+        heat.heat_grid([], 2, 2, now=100.0, half_life_days=-1)
