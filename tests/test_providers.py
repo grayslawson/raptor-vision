@@ -189,3 +189,38 @@ def test_oversized_response_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     p = build_provider("p", parse_provider("p", {"kind": "decisions", "base_url": "http://127.0.0.1:9"}))
     with pytest.raises(ProviderError, match="response too large"):
         _ask(p, "m")
+
+
+def test_budget_try_record_is_atomic_under_concurrency() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    b = Budget(3, 10, lambda: 100.0)
+    with ThreadPoolExecutor(8) as pool:
+        results = list(pool.map(lambda _: b.try_record(), range(20)))
+    assert sum(results) == 3
+    assert b.calls_today == 3
+    assert b.left == 0
+
+
+def test_http_exception_and_non_finite_usage_handled(monkeypatch: pytest.MonkeyPatch) -> None:
+    import http.client
+    import urllib.request
+
+    def drop(req: object, timeout: object = None) -> Any:
+        raise http.client.IncompleteRead(b"partial")
+
+    monkeypatch.setattr(urllib.request, "urlopen", drop)
+    p = build_provider("p", parse_provider("p", {"kind": "decisions", "base_url": "http://127.0.0.1:9"}))
+    with pytest.raises(ProviderError, match="network: IncompleteRead"):
+        _ask(p, "m")
+
+    from raptor_vision.providers import _int_or_none, _num
+
+    assert _num(float("nan")) is None and _num(float("inf")) is None and _num(1.5) == 1.5
+    assert _int_or_none(float("nan")) is None and _int_or_none(float("inf")) is None and _int_or_none(12) == 12
+
+
+@pytest.mark.parametrize("bad_fb", ["m2", None, 123, {}])
+def test_parse_task_rejects_non_list_fallback(bad_fb: Any) -> None:
+    with pytest.raises(ValueError, match="fallback must be a list"):
+        parse_task("t", {"mode": "model", "provider": "p", "model": "m", "fallback": bad_fb})

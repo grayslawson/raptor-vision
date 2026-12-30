@@ -31,6 +31,11 @@ ADE_TO_SURFACE = {
 }
 
 
+_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+_SCALE = np.float32(255.0)
+
+
 class Segmenter(Protocol):
     def segment(self, jpeg: bytes) -> np.ndarray:
         """Return a (H, W) uint8 array of SURFACES indices, covering the whole picture."""
@@ -53,6 +58,6 @@ class OnnxSegmenter:
 
     def segment(self, jpeg: bytes) -> np.ndarray:
         img = Image.open(io.BytesIO(jpeg)).convert("RGB").resize((self.size, self.size), Image.Resampling.BILINEAR)
-        x = (np.asarray(img, dtype=np.float32) / 255.0 - [0.485, 0.456, 0.406]) / [0.229, 0.224, 0.225]
-        logits = self.sess.run(None, {self.input: x.transpose(2, 0, 1)[None].astype(np.float32)})[0]
-        return self.lut[np.argmax(logits[0], axis=0)]
+        x = (np.asarray(img, dtype=np.float32) / _SCALE - _MEAN) / _STD
+        logits = self.sess.run(None, {self.input: x.transpose(2, 0, 1)[None]})[0]
+        return np.asarray(self.lut[np.argmax(logits[0], axis=0)])

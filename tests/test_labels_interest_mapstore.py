@@ -129,3 +129,11 @@ def test_map_store_atomic_write_and_list_lock(tmp_path: Path, monkeypatch: pytes
     st._lock = TrackingLock(st._lock)  # type: ignore[assignment]
     assert len(st.list("cam")) == 1
     assert entered == [True]
+
+
+def test_map_store_encodes_kind_and_filenames_consistently(tmp_path: Path) -> None:
+    st = MapStore(tmp_path, keep=2)
+    rec = st.put("cam:1", "ptz:day 1", {"n": 1}, {"my file:1.jpg": b"IMG"})
+    assert st.list("cam:1") == [rec]
+    assert st.list("cam:1", "ptz:day 1") == [rec]
+    assert st.read_file(rec, "my file:1.jpg") == b"IMG"

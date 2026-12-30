@@ -51,3 +51,13 @@ def test_coverage_overlap_and_iou() -> None:
     assert 0.3 < g.iou(a, b) < 0.37
     assert 0.45 < g.overlap_fraction(a, b) < 0.55
     assert g.coverage([]) == 0.0
+
+
+def test_simplify_handles_large_polygon_iteratively() -> None:
+    import math
+
+    # 2500-point circle exceeds Python's default recursion limit if _dp recurses deeply on noisy rings
+    n = 2500
+    ring = [(0.5 + 0.4 * math.cos(2 * math.pi * i / n), 0.5 + 0.4 * math.sin(2 * math.pi * i / n)) for i in range(n)]
+    out = g.simplify(ring, eps=0.0001)
+    assert 3 < len(out) < n
