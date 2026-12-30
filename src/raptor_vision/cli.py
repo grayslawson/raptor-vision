@@ -17,7 +17,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from . import __version__, telemetry
 from .frigate import (
@@ -111,7 +111,7 @@ def _load_frame(path: Path, kind: str) -> Frame:
             buf = io.BytesIO()
             img.convert("RGB").save(buf, "JPEG", quality=92)
             jpeg = buf.getvalue()
-    frame_kind = "night" if kind == "night" else "day"
+    frame_kind: Literal["day", "night"] = "night" if kind == "night" else "day"
     return Frame(jpeg=jpeg, width=w, height=h, kind=frame_kind, ts=0.0)
 
 

@@ -60,4 +60,4 @@ class OnnxSegmenter:
         img = Image.open(io.BytesIO(jpeg)).convert("RGB").resize((self.size, self.size), Image.Resampling.BILINEAR)
         x = (np.asarray(img, dtype=np.float32) / _SCALE - _MEAN) / _STD
         logits = self.sess.run(None, {self.input: x.transpose(2, 0, 1)[None]})[0]
-        return self.lut[np.argmax(logits[0], axis=0)]
+        return np.asarray(self.lut[np.argmax(logits[0], axis=0)])
